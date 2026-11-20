@@ -102,10 +102,26 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
   const createdFirst = useRef(false);
   const history = useRef([]);
   const clipboard = useRef(null);
+  const railListRef = useRef(null);
 
   useEffect(() => {
     pageRef.current = page;
   }, [page]);
+
+  // 直接刷新到第 38 页时，把左栏里的当前页滚进视野——不然还得手动翻
+  useEffect(() => {
+    const list = railListRef.current;
+    if (!list) return;
+    const current = list.querySelector('.pg.on');
+    if (!current) return;
+    const outer = list.getBoundingClientRect();
+    const box = current.getBoundingClientRect();
+    // 还没布局出来（宽高为 0）就别算了，否则会滚到一个奇怪的位置
+    if (!outer.height || !box.height) return;
+    // 已经在视野里就一动不动，免得遮住用户自己翻到的位置
+    if (box.top >= outer.top && box.bottom <= outer.bottom) return;
+    list.scrollTop += box.top - outer.top - (outer.height - box.height) / 2;
+  }, [page?.id, pages.length]);
 
   // Agent / CLI 改完存档后自动跟上：先比 rev，本地有未保存改动就等保存完再拉
   const flushLive = useLivePage({
@@ -658,7 +674,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
   return html`<div class="editor">
     <aside class="rail">
       <div class="rail-head">PAGES<div class="spacer"></div>${pages.length}</div>
-      <div class="rail-list">
+      <div class="rail-list" ref=${railListRef}>
         ${pages.map(
           (p) => html`<div class=${cls('pg', p.id === page.id && 'on')} key=${p.id} onClick=${() => go(`/p/${projectId}/p/${p.id}`)}>
             <span class="n">${String(p.index).padStart(2, '0')}</span>
