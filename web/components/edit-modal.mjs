@@ -4,7 +4,7 @@
 // 标记本身进画面，靠提示词里的「只改标出来的地方」约束模型。
 // 坐标全部存图片像素（不是屏幕像素），窗口缩放不会把画歪。
 
-import { html, cls, useState, useEffect, useRef } from '../lib.mjs';
+import { html, cls, isTypingTarget, useState, useEffect, useRef } from '../lib.mjs';
 import { EDIT } from '../../config/manga.mjs';
 
 const firstSwatch = (EDIT.swatches || [])[0] || { value: 'red', hex: '#e11d48' };
@@ -41,6 +41,8 @@ export default function EditModal({ open, base, onClose, onStart }) {
         return;
       }
       if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'z') {
+        // 在下面的提示词框里打字时，撤销的是刚打的字，不是画上去的标记
+        if (isTypingTarget(e.target)) return;
         e.preventDefault();
         e.stopPropagation();
         setShapes((list) => list.slice(0, -1));

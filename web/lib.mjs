@@ -10,6 +10,19 @@ export { h, render, useState, useEffect, useRef, useCallback, useMemo };
 
 export const cls = (...parts) => parts.filter(Boolean).join(' ');
 
+/**
+ * 焦点是不是在一个「正在打字」的控件里。
+ * 是的话，Ctrl+Z / 退格 这类快捷键要让给浏览器自己的撤销，别抢过来用。
+ * 滑杆、勾选框、取色器不接收文字，撤销照旧归画布。
+ */
+export function isTypingTarget(target) {
+  const tag = (target?.tagName || '').toLowerCase();
+  if (tag === 'textarea' || target?.isContentEditable) return true;
+  if (tag !== 'input') return false;
+  const type = (target.type || 'text').toLowerCase();
+  return !['checkbox', 'radio', 'range', 'color', 'file', 'button', 'submit', 'reset'].includes(type);
+}
+
 /** 统一 API 调用：非 2xx 抛出带 message 的错误 */
 export async function api(path, { method = 'GET', body, headers } = {}) {
   const res = await fetch(path, {

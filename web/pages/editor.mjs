@@ -14,6 +14,7 @@ import {
   useMemo,
   toast,
   cls,
+  isTypingTarget,
   setApp,
   useApp,
 
@@ -237,16 +238,15 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
   // ---- 快捷键
   useEffect(() => {
     const onKey = (e) => {
-      const tag = (e.target?.tagName || '').toLowerCase();
-      const typing = tag === 'input' || tag === 'textarea' || e.target?.isContentEditable;
       const mod = e.ctrlKey || e.metaKey;
+      // 正在打字就把快捷键让回去：Ctrl+Z 撤销刚打的字，别撤销画布上的格子
+      if (isTypingTarget(e.target)) return;
 
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault();
         undo();
         return;
       }
-      if (typing) return;
       if (mod && e.key.toLowerCase() === 'c') {
         copySelected();
         return;
