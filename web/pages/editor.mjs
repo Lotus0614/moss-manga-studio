@@ -25,7 +25,7 @@ import ItemForm from '../components/item-form.mjs';
 import { TYPES, itemType } from '../../config/manga.mjs';
 import { PromptPanel, HistoryPanel, ChangesPanel } from '../components/workbench.mjs';
 import EditModal from '../components/edit-modal.mjs';
-import { exportLongImage, exportPdf, pagesInRange } from '../components/export.mjs';
+import { exportLongImage, exportPdf, exportZip, pagesInRange } from '../components/export.mjs';
 import { compilePage } from '../../core/compile.mjs';
 import { useLivePage } from '../realtime.mjs';
 import { openDock, trackTask, useTaskForPage } from '../tasks.mjs';
@@ -86,7 +86,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
   // 导出范围：页码，两端都含
   const [exportRange, setExportRange] = useState({ from: 1, to: 1 });
   const [exporting, setExporting] = useState(false);
-  // 导出形式：长图 PNG / 每页一张 PDF；PDF 才有密码，密码只在内存里
+  // 导出形式：长图 PNG / 每页一张 PDF / 每页一张 PNG 的 ZIP；PDF 才有密码，密码只在内存里
   const [exportKind, setExportKind] = useState('pdf');
   const [exportPassword, setExportPassword] = useState('');
   // 修图：点按钮开弹窗，弹窗里画框/涂鸦 + 写指令
@@ -567,6 +567,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
     try {
       const items = await collectExportItems(from, to);
       if (exportKind === 'long') await exportLongImage(items, exportName(from, to));
+      else if (exportKind === 'zip') await exportZip(items, exportName(from, to));
       else await exportPdf(items, exportName(from, to), { password: exportPassword });
       setShowExport(false);
     } catch (err) {
@@ -920,6 +921,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
                 <div class="seg">
                   <button class=${cls('seg-item', exportKind === 'pdf' && 'on')} onClick=${() => setExportKind('pdf')}>PDF 每页一张</button>
                   <button class=${cls('seg-item', exportKind === 'long' && 'on')} onClick=${() => setExportKind('long')}>单张长图 PNG</button>
+                  <button class=${cls('seg-item', exportKind === 'zip' && 'on')} onClick=${() => setExportKind('zip')}>ZIP 图片包</button>
                 </div>
               </div>
 

@@ -1,4 +1,4 @@
-// 导出：单张长图 / PDF。
+// 导出：单张长图 / PDF / ZIP 图片包。
 // 全部在浏览器里做，不占服务器算力，也不需要装 canvas。
 
 export function download(blob, filename) {
@@ -85,6 +85,181 @@ export async function exportPdf(pages, name = 'chapter', { password = '' } = {})
   const bytes = buildPdfJs(jsPDF, images, { title: name, password: password.trim() });
   download(new Blob([bytes], { type: 'application/pdf' }), `${name}.pdf`);
   return { pages: images.length, encrypted: Boolean(password.trim()) };
+}
+
+/** 每页一张 PNG，打包成一个 ZIP 下载。图片本来就是压缩格式，直接 store 不二次压缩。 */
+export async function exportZip(pages, name = 'chapter') {
+  const items = pagesWithImages(pages);
+  if (!items.length) throw new Error('还没有生成任何图片');
+  const files = [];
+  for (const it of items) {
+    const res = await fetch(it.image);
+    if (!res.ok) throw new Error(`图片下载失败：${it.image}（${res.status}）`);
+    const data = new Uint8Array(await res.arrayBuffer());
+    const number = String(Number.isFinite(Number(it.index)) ? Number(it.index) : files.length + 1).padStart(2, '0');
+    const title = safeFilename(it.title);
+    files.push({ name: `${number}${title ? `-${title}` : ''}${imageExtension(it.image)}`, data });
+  }
+  const bytes = buildZip(files);
+  download(new Blob([bytes], { type: 'application/zip' }), `${name}.zip`);
+  return { pages: files.length, bytes: bytes.length };
+}
+
+/** 文件名里不能出现的字符统一换成空格，去掉首尾空白和结尾的点 */
+export function safeFilename(raw) {
+  return String(raw ?? '')
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[. ]+$/, '');
+}
+
+function imageExtension(url) {
+  const match = /\.(png|jpe?g|webp|gif|avif)$/i.exec(String(url || '').split(/[?#]/)[0]);
+  return match ? `.${match[1].toLowerCase()}` : '.png';
+}
+
+// ---------------------------------------------------------------- ZIP
+// 自己写一个最小 ZIP（store 模式）：只依赖浏览器自带的 Uint8Array / TextEncoder，
+// 不用再 vendor 一个压缩库，也能在 Node 里直接单测（tools/test-export.mjs）。
+
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+export function crc32(bytes) {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function dosDateTime(date) {
+  const d = date instanceof Date ? date : new Date(date);
+  const year = Math.max(1980, d.getFullYear());
+  return {
+    time: (d.getHours() << 11) | (d.getMinutes() << 5) | Math.floor(d.getSeconds() / 2),
+    date: ((year - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(),
+  };
+}
+
+/**
+ * 纯函数：files [{ name, data: Uint8Array }] → ZIP 字节。
+ * 文件名按 UTF-8 存，并在条目标志里置位（bit 11），中文名解压不会乱码。
+ */
+export function buildZip(files, { date = new Date() } = {}) {
+  if (!files?.length) throw new Error('没有可打包的文件');
+  if (files.length > 0xffff) throw new Error('文件太多，ZIP 最多 65535 个条目');
+  const encoder = new TextEncoder();
+  const stamp = dosDateTime(date);
+  const entries = files.map((file) => {
+    const name = encoder.encode(file.name);
+    const data = file.data instanceof Uint8Array ? file.data : new Uint8Array(file.data);
+    return { name, data, crc: crc32(data), offset: 0 };
+  });
+
+  const localSize = entries.reduce((sum, e) => sum + 30 + e.name.length + e.data.length, 0);
+  const centralSize = entries.reduce((sum, e) => sum + 46 + e.name.length, 0);
+  const out = new Uint8Array(localSize + centralSize + 22);
+  const view = new DataView(out.buffer);
+  let p = 0;
+
+  // 本地文件头 + 文件内容
+  for (const e of entries) {
+    e.offset = p;
+    view.setUint32(p, 0x04034b50, true);
+    p += 4; // 签名
+    view.setUint16(p, 20, true);
+    p += 2; // 解压所需版本
+    view.setUint16(p, 0x0800, true);
+    p += 2; // UTF-8 文件名
+    view.setUint16(p, 0, true);
+    p += 2; // 0 = store
+    view.setUint16(p, stamp.time, true);
+    p += 2;
+    view.setUint16(p, stamp.date, true);
+    p += 2;
+    view.setUint32(p, e.crc, true);
+    p += 4;
+    view.setUint32(p, e.data.length, true);
+    p += 4; // 压缩后大小
+    view.setUint32(p, e.data.length, true);
+    p += 4; // 原始大小
+    view.setUint16(p, e.name.length, true);
+    p += 2;
+    view.setUint16(p, 0, true);
+    p += 2; // extra 长度
+    out.set(e.name, p);
+    p += e.name.length;
+    out.set(e.data, p);
+    p += e.data.length;
+  }
+
+  // 中央目录
+  const centralStart = p;
+  for (const e of entries) {
+    view.setUint32(p, 0x02014b50, true);
+    p += 4;
+    view.setUint16(p, 20, true);
+    p += 2; // 创建版本
+    view.setUint16(p, 20, true);
+    p += 2; // 解压所需版本
+    view.setUint16(p, 0x0800, true);
+    p += 2;
+    view.setUint16(p, 0, true);
+    p += 2;
+    view.setUint16(p, stamp.time, true);
+    p += 2;
+    view.setUint16(p, stamp.date, true);
+    p += 2;
+    view.setUint32(p, e.crc, true);
+    p += 4;
+    view.setUint32(p, e.data.length, true);
+    p += 4;
+    view.setUint32(p, e.data.length, true);
+    p += 4;
+    view.setUint16(p, e.name.length, true);
+    p += 2;
+    view.setUint16(p, 0, true);
+    p += 2; // extra
+    view.setUint16(p, 0, true);
+    p += 2; // 注释
+    view.setUint16(p, 0, true);
+    p += 2; // 分卷号
+    view.setUint16(p, 0, true);
+    p += 2; // 内部属性
+    view.setUint32(p, 0, true);
+    p += 4; // 外部属性
+    view.setUint32(p, e.offset, true);
+    p += 4; // 本地头偏移
+    out.set(e.name, p);
+    p += e.name.length;
+  }
+  const centralEnd = p;
+
+  // 中央目录结束记录
+  view.setUint32(p, 0x06054b50, true);
+  p += 4;
+  view.setUint16(p, 0, true);
+  p += 2; // 当前分卷
+  view.setUint16(p, 0, true);
+  p += 2; // 中央目录所在分卷
+  view.setUint16(p, entries.length, true);
+  p += 2;
+  view.setUint16(p, entries.length, true);
+  p += 2;
+  view.setUint32(p, centralEnd - centralStart, true);
+  p += 4;
+  view.setUint32(p, centralStart, true);
+  p += 4;
+  view.setUint16(p, 0, true);
+  p += 2; // 注释长度
+  return out;
 }
 
 // ---------------------------------------------------------------- PDF（jsPDF）

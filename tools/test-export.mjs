@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { buildPdfJs, pagesInRange } from '../web/components/export.mjs';
+import { buildPdfJs, buildZip, crc32, pagesInRange, safeFilename } from '../web/components/export.mjs';
 
 // 一个 1×1 的 JPEG，够检查 DCTDecode 直嵌和加密是否生效
 const jpegDataUrl =
@@ -79,3 +79,49 @@ assert.deepEqual(
 );
 
 console.log(`导出范围自测通过：${bookPages.length} 页的书，取 3–5 得到 3 页`);
+
+// ---------------------------------------------------------------- ZIP
+const zipFiles = [
+  { name: '01-封面.png', data: jpegBytes },
+  { name: '02.png', data: Uint8Array.from([0, 1, 2, 3, 255, 254]) },
+];
+const zip = buildZip(zipFiles, { date: new Date(2024, 4, 6, 7, 8, 10) });
+const zview = new DataView(zip.buffer, zip.byteOffset, zip.byteLength);
+const decoder = new TextDecoder();
+const eocdOffset = zip.length - 22;
+
+assert.equal(zview.getUint32(0, true), 0x04034b50, '本地文件头签名');
+assert.equal(zview.getUint32(eocdOffset, true), 0x06054b50, '中央目录结束记录签名');
+assert.equal(zview.getUint16(eocdOffset + 10, true), zipFiles.length, '条目总数');
+const centralOffset = zview.getUint32(eocdOffset + 16, true);
+const centralSize = zview.getUint32(eocdOffset + 12, true);
+assert.equal(centralOffset + centralSize, eocdOffset, '中央目录紧贴 EOCD');
+
+// 顺序读本地头，核对文件名、UTF-8 标志、store 方式和字节内容
+let offset = 0;
+for (const file of zipFiles) {
+  assert.equal(zview.getUint32(offset, true), 0x04034b50, '本地头签名');
+  assert.equal(zview.getUint16(offset + 6, true) & 0x0800, 0x0800, '文件名标了 UTF-8');
+  assert.equal(zview.getUint16(offset + 8, true), 0, 'store 模式');
+  const crc = zview.getUint32(offset + 14, true);
+  const size = zview.getUint32(offset + 18, true);
+  const nameLen = zview.getUint16(offset + 26, true);
+  const extraLen = zview.getUint16(offset + 28, true);
+  const name = decoder.decode(zip.subarray(offset + 30, offset + 30 + nameLen));
+  const body = zip.subarray(offset + 30 + nameLen + extraLen, offset + 30 + nameLen + extraLen + size);
+  assert.equal(name, file.name, '文件名按 UTF-8 原样写入');
+  assert.equal(size, file.data.length, '大小跟原文件一致');
+  assert.equal(crc, crc32(file.data), 'CRC32 正确');
+  assert.deepEqual([...body], [...file.data], '字节原样写入');
+  offset += 30 + nameLen + extraLen + size;
+}
+assert.equal(offset, centralOffset, '本地头 + 内容正好接上中央目录');
+
+// 中央目录里的文件名也要能读出来
+const firstNameBytes = new TextEncoder().encode(zipFiles[0].name).length;
+assert.equal(decoder.decode(zip.subarray(centralOffset + 46, centralOffset + 46 + firstNameBytes)), zipFiles[0].name);
+assert.throws(() => buildZip([]), /没有可打包的文件/);
+assert.equal(safeFilename(' a/b:c*?  '), 'a b c', '非法字符换成空格并去掉首尾空白');
+assert.equal(safeFilename('结尾有点...'), '结尾有点', '去掉结尾的点');
+
+console.log(`ZIP 自测通过：${zipFiles.length} 个文件，${zip.length} 字节，store + UTF-8 文件名`);
