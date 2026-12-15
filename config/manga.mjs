@@ -114,6 +114,26 @@ export const STYLES = [
         phrase: 'STRICTLY BLACK AND WHITE MANGA PAGE, ONE-COLOUR PRINT. Black ink lines on bare white paper, grey screentone dot patterns only. ZERO COLOUR: no flesh colour, no skin tone, no colour wash, no colour glow. Skin is flat pale GREY halftone with black line shading. Shadows are dense black crosshatching; highlights are untouched white paper.',
     },
     {
+        // 「冲击力强」：从一本高反差本子（楓と鈴）量出来的画风。
+        // 和 mono 的区别全在**反差**上——mono 只说「黑白、有网点」，
+        // 出图容易糊成一片中间调；这一版把「大片留白 + 实心纯黑 + 不要灰渐变」
+        // 写进 phrase，因为实测中间调 >0.32 的页就是发灰、没有冲击力。
+        // 阈值与自检见 skills/novel-manga-storyboard/references/impact_profile.json
+        // 和 check_impact.py（明暗 6 项 + 出血，≥5/7 合格；中间调 <0.13 直接否决）。
+        // 注意：格子尺寸比不是判据——那个数字曾因「找白缝」探测器在参考本子上
+        // 失灵而虚高到 6.8×，真实中位 1.44×，详见 IMPACT-STYLE.md §3。
+        value: 'impact',
+        label: '冲击力强（高反差）',
+        meta: [
+            'comic',
+            'multi_panel',
+            'digital_painting',
+            'monochrome',
+            'japanese manga page',
+        ],
+        phrase: 'STRICTLY BLACK AND WHITE MANGA PAGE WITH EXTREME CONTRAST. Large areas of bare, untouched white paper; pure solid black used as hard-edged shapes, never as a grey wash. Grey only as coarse screentone dots and crisp hatching — NO soft airbrush gradient, NO muddy mid-grey, NO colour of any kind. Faces are mostly white paper with a few decisive black lines; hair is one solid mass of pure black with a few sharp white highlight streaks. Backgrounds are empty white paper, not rendered scenery. One enormous panel dominates the page and the small reaction strips are narrow; artwork runs off the page edge on at least one side. Hard, clean, high-impact printed look.',
+    },
+    {
         value: 'color',
         label: '彩色',
         meta: [
