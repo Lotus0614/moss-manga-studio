@@ -40,6 +40,7 @@ core/            引擎：坐标换算、编译、校验、占位符
 scripts/         命令行
 web/             网页编辑器
 references/      格式、命令、工作流、漫画技巧
+skills/          给 AI 用的 skill：小说→分镜、本子画技（装进 DSH 后可跨对话调用）
 INSTALL.md       安装步骤（可整份交给 AI 执行）
 AGENTS.md        入口：项目怎么运作、文档分工、画一页的流程
 ```
@@ -57,6 +58,26 @@ AGENTS.md        入口：项目怎么运作、文档分工、画一页的流程
 | ComfyUI 工作流与占位符                               | `references/WORKFLOW.md`   |
 | 安装                                                 | `INSTALL.md`               |
 | MOSS 官方 Layout JSON 规范（一般情况不用读这个文档） | `references/MOSSS_LAYOUT.md` |
+
+## Skill
+
+`skills/` 下有两份可以直接装进 DSH 的 skill，装好后任何对话都能调用：
+
+| skill | 作用 |
+| --- | --- |
+| `novel-manga-storyboard` | 小说原文 → 逐页分镜稿（ネーム）：切场、场→页、页→格、文字，带量化标尺与自检脚本 |
+| `manga-doujin` | 画技层：一页一个主格、满版、R18 体位与 tag、拟声、跨页人物一致性 |
+
+安装（Windows，目录链接，改仓库即改已装 skill）：
+
+```powershell
+$root = "$env:USERPROFILE\.agents\skills"
+New-Item -ItemType Directory -Force -Path $root | Out-Null
+New-Item -ItemType Junction -Path "$root\novel-manga-storyboard" -Target "$PWD\skills\novel-manga-storyboard"
+New-Item -ItemType Junction -Path "$root\manga-doujin" -Target "$PWD\skills\manga-doujin"
+```
+
+macOS / Linux 用 `ln -s`。查找顺序、验证方法和脚本前提见 `skills/README.md`。
 
 ## 常用命令
 
