@@ -27,8 +27,9 @@ description: 把小说原文改编成漫画分镜（ネーム）时使用：给�
 要写 page.json、算坐标、写 desc → `moss-manga-studio/references/FORMAT.md`、`references/TECHNIQUES.md`；画风及 R18 用语 → `manga-doujin` skill。
 
 **版面对了、画风还是「干净但平」，那是画风不在提示词里。** 实测两个 MOSS 底座 LoRA，
-同一份 `p01.json` 只换 LoRA：中间调从 0.550 降到 0.532、墨块 0.069→0.090，
-只有 `Anime-seinen s=1.3` 四项全落进铁律 5 的目标带。接法和强度怎么挑见 `references/STYLE-LORA.md`。
+同一份 `p01.json` 只换 LoRA：无 LoRA 的中间调 0.550（超上限，整页发灰），
+换成 `Anime-seinen s=1.3` 后中间调 0.532、纯黑 0.117、亮度 201.7——**是四版里唯一贴住目标带的**
+（纸白仍差 0.008，别当达标证明）。接法和强度怎么挑见 `references/STYLE-LORA.md`。
 **但 LoRA 改不了版式**（巨格/横带由 `bbox` 决定，`compile` 写进 `<|layout|>`），
 顺序永远是**先把七条铁律写对，再用 LoRA 调质感**。
 

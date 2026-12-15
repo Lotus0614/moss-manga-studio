@@ -78,8 +78,9 @@ End-to-end: author a page → compile → render → inspect → iterate. Comman
 
 If the layout and the whites are correct and the render still looks like clean digital flatting
 rather than printed 本子, the gap is **style, and style lives in the weights, not in the prompt**.
-Measured on one fixed `p01.json`: no LoRA gives `mid 0.550` (washed grey), `Anime-seinen s=1.3`
-gives `mid 0.532 / dark 0.117 / mean 201.7` — the only variant inside the target band.
+Measured on one fixed `p01.json`: no LoRA gives `mid 0.550` (washed grey, 0.02 over the ceiling),
+`Anime-seinen s=1.3` gives `mid 0.532 / dark 0.117 / mean 201.7` — the closest of the four variants
+to the target band (paper still 0.008 short, so treat it as "closest", not "passing").
 
 Setup (ComfyUI node graph, then `workflow save`) and how to pick strength:
 `novel-manga-storyboard/references/STYLE-LORA.md`.
