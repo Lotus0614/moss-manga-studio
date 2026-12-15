@@ -295,8 +295,38 @@ test('页面的 summaryMeta / summaryCaption 能整段覆盖 summary', () => {
   assert.equal(summary.caption, '整段自定义 summary');
 });
 
-// ---------------------------------------------------------------- 编号与位置由作者写
+// canvas / meta 跟着「格数」走，不跟着「有没有字」走。
+// 1 格满版页满页旁白很常见；旧逻辑把 texts.length > 1 也算成 multi_panel，
+// 等于告诉模型「这页要切成多格」，满版页会被自己画出格线（p11 踩过）。
+test('只有一格时 canvas 是 single，哪怕旁白很多', () => {
+  const page = createPage({ size: SIZE });
+  page.items = [
+    createPanelItem({ bbox: [0, 0, 768, 1280], desc: 'one full-bleed panel' }),
+    createBubbleItem({ kind: 'narration', text: '旁白一', bbox: [40, 40, 260, 320] }),
+    createBubbleItem({ kind: 'narration', text: '旁白二', bbox: [40, 360, 260, 700] }),
+    createBubbleItem({ kind: 'narration', text: '旁白三', bbox: [40, 980, 270, 1240] }),
+  ];
+  const summary = compilePage(page).doc.summary;
+  assert.equal(summary.canvas, 'single');
+  assert.ok(!summary.meta.includes('multi_panel'), summary.meta.join(','));
+  assert.ok(summary.meta.includes('single_panel'), summary.meta.join(','));
+});
 
+test('多格页仍然是 multi_panel，meta 不被改坏', () => {
+  const page = createPage({ size: SIZE });
+  page.items = [
+    createPanelItem({ bbox: [8, 8, 760, 800], desc: 'upper' }),
+    createPanelItem({ bbox: [8, 808, 760, 1272], desc: 'lower' }),
+    createBubbleItem({ kind: 'narration', text: '旁白一', bbox: [40, 40, 260, 320] }),
+    createBubbleItem({ kind: 'narration', text: '旁白二', bbox: [40, 360, 260, 700] }),
+  ];
+  const summary = compilePage(page).doc.summary;
+  assert.equal(summary.canvas, 'multi_panel');
+  assert.ok(summary.meta.includes('multi_panel'), summary.meta.join(','));
+  assert.ok(!summary.meta.includes('single_panel'), summary.meta.join(','));
+});
+
+// ---------------------------------------------------------------- 编号与位置由作者写
 test('面板不再自动编号：desc 没写 PANEL 就不会出现', () => {
   const page = createPage({ size: SIZE });
   page.items = [createPanelItem({ bbox: [8, 8, 760, 400], desc: 'a quiet room' })];

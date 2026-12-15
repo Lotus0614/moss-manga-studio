@@ -337,7 +337,10 @@ text 项可以用它标文字性质（`ui_text`、`calligraphy`）。只标「�
 ```
 
 `summary` 有 `meta` / `canvas` / `caption` 三个键；`width` / `height` 不进产物（只用于换算）。
-`canvas` 由格数和文字数决定：多格或多条文字是 `multi_panel`，否则 `single`。
+`canvas` **只看格数**：多格是 `multi_panel`，一格是 `single`——哪怕整页都是旁白。
+（MOSSS 规范里 `multi_panel` 的字面意思是「画布切成多格」，跟文字条数无关。
+ 以前把文字数也算进去，导致满页旁白的 1 格页被模型自己画出格线，见
+ `../skills/novel-manga-storyboard/references/PAGE-METRICS.md`「满版页被画成多格」。）
 
 ---
 

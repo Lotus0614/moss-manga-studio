@@ -652,16 +652,22 @@ export function buildSummary({ page, items, resolveCharacter }) {
         : '';
     if (castBlock) parts.push(castBlock);
 
-    const meta =
-        Array.isArray(page.summaryMeta) && page.summaryMeta.length
-            ? page.summaryMeta
-            : style.meta;
     const override = String(page.summaryCaption || '').trim();
+    // 画风的 meta 里写死了 multi_panel。1 格页照抄这句，等于告诉模型「这是多格漫画」，
+    // 于是它自己往满版页上画格线。跟着实际格数走。
+    const base = Array.isArray(page.summaryMeta) && page.summaryMeta.length
+        ? page.summaryMeta
+        : style.meta;
+    const meta = base.flatMap((tag) =>
+        tag === 'multi_panel' && panels.length <= 1 ? ['single_panel'] : [tag],
+    );
 
     return {
         meta,
-        canvas:
-            panels.length > 1 || texts.length > 1 ? 'multi_panel' : 'single',
+        // canvas 说的是「画布怎么组织」（MOSSS_LAYOUT.md §canvas），不是「有没有字」：
+        // 只有一格时就是 single——哪怕满页都是旁白。以前把 texts.length > 1 也算成
+        // multi_panel，等于告诉模型「这页要切成多格」，1 格满版页会被自己画出格线。
+        canvas: panels.length > 1 ? 'multi_panel' : 'single',
         caption: override || parts.filter(Boolean).join('\n\n'),
     };
 }

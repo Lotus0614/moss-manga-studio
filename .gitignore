@@ -8,3 +8,5 @@ config/workflows
 tmp
 .dsh-write-test.txt
 .workbuddy
+__pycache__/
+config/config.json.bak-*
