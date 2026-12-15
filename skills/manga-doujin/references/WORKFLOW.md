@@ -74,6 +74,17 @@ End-to-end: author a page → compile → render → inspect → iterate. Comman
 | Compile error | empty desc / out-of-bounds bbox / unknown type | Fix the reported field; bbox in [0,768]×[0,1280], x2>x1, y2>y1 |
 | Render tame despite explicit desc | too many competing tokens | Simplify scene desc; `PLAIN BACKGROUND`; put explicit detail in the character/panel desc, not the scene |
 
+## Style LoRA: when the page is right but flat
+
+If the layout and the whites are correct and the render still looks like clean digital flatting
+rather than printed 本子, the gap is **style, and style lives in the weights, not in the prompt**.
+Measured on one fixed `p01.json`: no LoRA gives `mid 0.550` (washed grey), `Anime-seinen s=1.3`
+gives `mid 0.532 / dark 0.117 / mean 201.7` — the only variant inside the target band.
+
+Setup (ComfyUI node graph, then `workflow save`) and how to pick strength:
+`novel-manga-storyboard/references/STYLE-LORA.md`.
+A LoRA does **not** fix layout — panel geometry comes from `bbox`, so fix the seven rules first.
+
 ## Where the project reference docs live
 
 - `moss-manga-studio/references/FORMAT.md` — full page.json field reference + validation invariants.

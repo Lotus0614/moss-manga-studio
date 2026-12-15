@@ -76,6 +76,12 @@ python skills/novel-manga-storyboard/references/measure_page.py --page data/proj
 python skills/novel-manga-storyboard/references/measure_color.py <彩色页图片>
 ```
 
-`measure_page.py` 判**黑白页**（纸白 ≥ 0.30 / 暗部 ≤ 0.21 / 墨块 ≤ 0.17 / 亮度 ≥ 170 / 主格 ≥ 0.50 且主格+第二格 ≥ 0.80），
+`measure_page.py` 判**黑白页**，用的是**两条线**（`references/PAGE-METRICS.md` §4.4，5310 页标定）：
+**地板线** 纸白 ≥ 0.26 / 暗部 ≤ 0.22 / 亮度 ≥ 169（低于这条 = 明显跑偏，必须改）；
+**好页线** 纸白 ≥ 0.34 / 暗部 ≤ 0.17 / 亮度 ≥ 183（冲着这条画 = 像印出来的本子）；
+结构线 主格 ≥ 0.50 且主格 + 第二格 ≥ 0.80（不分格数）。
 `measure_color.py` 判**彩色页**（L 140–210 / 亮部 ≥ 0.15 / 死黑 ≤ 0.20 / 彩度 0.10–0.45 / 冷暖两侧）。
 **拿黑白标尺去量彩色页会全线误判**，别混用。
+
+> 版面对了、画风还是「干净但平」？那是提示词管不到的部分，得挂画风 LoRA。
+> 两个实测过的 MOSS LoRA 和接法见 `novel-manga-storyboard/references/STYLE-LORA.md`。

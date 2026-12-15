@@ -26,6 +26,12 @@ description: 把小说原文改编成漫画分镜（ネーム）时使用：给�
 
 要写 page.json、算坐标、写 desc → `moss-manga-studio/references/FORMAT.md`、`references/TECHNIQUES.md`；画风及 R18 用语 → `manga-doujin` skill。
 
+**版面对了、画风还是「干净但平」，那是画风不在提示词里。** 实测两个 MOSS 底座 LoRA，
+同一份 `p01.json` 只换 LoRA：中间调从 0.550 降到 0.532、墨块 0.069→0.090，
+只有 `Anime-seinen s=1.3` 四项全落进铁律 5 的目标带。接法和强度怎么挑见 `references/STYLE-LORA.md`。
+**但 LoRA 改不了版式**（巨格/横带由 `bbox` 决定，`compile` 写进 `<|layout|>`），
+顺序永远是**先把七条铁律写对，再用 LoRA 调质感**。
+
 ## 开工前：先问
 
 1. **改哪段** — 哪一章 / 哪一节？用户没给原文就让他贴，或直接读他给的路径。
@@ -271,3 +277,6 @@ python references/check_storyboard.py 分镜稿.md --patches <项目>/patches   
 - `references/EXAMPLE-doujin-p10.md` — 同一页的「本子式」改写样例（4 格压成 3 格）
 - `references/showcase-p04.jpg` — 上面那套规则真画出来的 1 页（768×1088，3 格，主格 66%），
   可以直接对着它看「巨格 + 两条窄条」「背景留纸白」「黑只给头发和字」是什么样
+- `references/STYLE-LORA.md` — **画风 LoRA**：两个实测过的 MOSS LoRA、接进 ComfyUI 工作流的节点写法、
+  强度怎么挑、为什么它改不了版式。版面对了但「平」的时候读这份
+- `references/style-lora-comparison.jpg` — 同一页四个 LoRA 版本的并排对比（无 LoRA / Alpha 0.8 / Anime 1.3 / CLI）
