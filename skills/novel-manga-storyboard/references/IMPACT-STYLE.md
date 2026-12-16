@@ -338,6 +338,35 @@ with hard straight edges, not solid black`；给每个角色补一句 `his hoodi
 white paper with thin black contour lines only`；scene 配比从 50/30/20 改 **60/30/10**。
 剩下的 `screen` 65（阈 80）还差一口气，其它全过。
 
+### 手：先降级，再谈写法（《再多五分钟》p02 实测）
+
+**负向提示词救不了手。** 给 config 加了 `params.negative`（bad hands, extra fingers,
+fused fingers…）并同 seed 重渲，手还是崩的。
+
+**手崩不是形容词不够，是动作本身太复杂。** p02 原来写「一只手把两只手腕按在头顶 +
+另一只手捏下巴」，两个不同握姿同格 —— 画出来托下巴那只手是一团扁平的块。改法按顺序试了三档：
+
+| p02 第 1 格（同 1152×1632） | 手怎么写 | 结果 |
+|---|---|---|
+| 原版 | 两只手抓手腕 + 捏下巴 | 手一团糊，指头分不开 |
+| 第 2 版 | 掌心贴门板 + 托下巴（仍两只手） | 脸的比例好了，**手被模型整个丢掉** |
+| 第 3 版 | 一只**拳头**攥住卫衣 + 另一只**小臂**撑门板（手裁出画） | 手出来了，指节清楚 |
+
+能用的写法（按可靠程度排）：
+
+1. **不给手**：`his forearm braced against the door board above her head, hand cropped off
+   by the top edge of the panel` —— 只写小臂，手在画外，反而稳。
+2. **拳头**：`her hand curled into a fist gripping the front of his hoodie` —— 攥拳头比
+   张开五指好画得多。
+3. **手腕 / 脚踝**：`his hand closed around her ankle` 这类「一整只握住」还行。
+4. **禁止**：`fingers spread wide`、`thumb along her cheek, four fingers along the jawline`、
+   `two fingers inside her`、`gripping her hair` —— 越细越崩。
+5. 一格**最多一只手**，并写死：`Only one fist and one forearm are visible in the whole panel
+   - no open palm, no spread fingers, no other hand, no other arm.`
+6. 手别放脸旁边（会被画大、画糊）。
+7. 比例锚点补一句：`adult proportions, head about one seventh of total body height,
+   shoulders about two head-widths wide, natural neck length, natural joint angles`
+
 ---
 
 ## 5. 和通用判据的关系
