@@ -39,10 +39,10 @@
   },
 
   "panel_count": {"1": 0.52, "2": 0.13, "3": 0.05, "4": 0.03, "5": 0.05, "6+": 0.22,
-                  "note": "40 页实测（每 6 页取 1，2D 切分），均值 3.0。1 格页过半是满版跨页；6+ 格页占两成是「碎格密排」。中间档（2–5 格）反而少——这本要么一张大图，要么一堆小格，很少平均分。"},
+                  "note": "⚠ 这组数字来自「找白缝」探测器，**已知系统性偏低，别照抄**。本子的格线是细黑线、格子错落咬合、人物压过格线，白缝探测器会把 3 格并成 1 格。人工看 021.jpg 是 3 格（1 个满宽大格 + 下排 2 格），探测器只会给 1–2 格。格数按这一页有几拍定（DOUJIN-PAGE-GRAMMAR §2 删格测试），别照抄这组数。"},
 
   "layout": {
-    "disparity_note": "最大格 / 最小格的**高度比**。**不要用它判分**：参考本子中位只有 1.44×，而人工看 021.jpg 是「1 大格 + 3 小格」——它的冲击力不来自格子尺寸比，来自「一张大脸顶满 + 几个极小的反应格」这种构图，以及格线被人物压过。这个比值量不出这些。",
+    "disparity_note": "最大格 / 最小格的**高度比**。**不要用它判分**：参考本子中位只有 1.44×，而人工看 021.jpg 是「1 大格 + 2 格」——它的冲击力不来自格子尺寸比，来自「一张大脸顶满 + 几个极小的反应格」这种构图，以及格线被人物压过。这个比值量不出这些。",
     "dom_note": "主格面积占比，中位 0.52。注意这本的 dom 比通用地板线 0.50 略松，因为大量用满版页（1 格页占 24%）。",
     "bleed_note": "四边 1.5% 框内深色像素占比，中位 0.10。出血是「压过来」感的来源。"
   },
@@ -72,9 +72,10 @@
   "desc_phrases": {
     "must": [
       "extremely high contrast black and white",
-      "large areas of untouched white paper",
-      "pure black solid masses, hard edges"
+      "large areas of untouched white paper"
     ],
+    "solid_black": "实黑只给头发、瞳孔和极小重音（一道睫毛线、一条泪线、一格墙沿）。阴影、墙面、袖子、指缝一律写 coarse screentone dots + 方向，不要写 solid black。实测同一页：阴影写 solid pure black → 纯黑 0.33/中间调 0.11/亮163（FAIL 3/7）；改成 screentone dots → 纯黑 0.22/中间调 0.19/亮187（OK 7/7）。",
+    "never": "不要写 `no screentone` / `no grey`——那是主动禁掉网点，中间调会掉到 0.06 被 mid_min 判成线稿。表达「干净」用 bare white paper。",
     "tone": "screentone dots and hatching only — no soft airbrush gradient, no grey wash",
     "hair": "hair as one solid mass of pure black with a few sharp white highlight streaks",
     "layout": "one enormous panel dominating the page, small reaction strips at 15-25% page width",
