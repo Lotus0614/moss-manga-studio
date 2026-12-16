@@ -48,6 +48,17 @@
 模型画不出可辨认的点阵，只会画成连续灰。**这是相关性很强的解释，不是我验证过的因果**
 ——但「换宽就出网点」这条是可复现的，照着做就行。
 
+**对照实验（p21 vs p22）**：把 p21 的 JSON 逐字复制，只把 `size` 改成 `768×1088`、
+bbox 按 768/1152 等比缩，同一份措辞重渲：
+
+| | 画布 | 纸白 | 中间调 | 亮度 | `screen` | 放大看 |
+|---|---|---:|---:|---:|---:|---|
+| p21 | 1152×1632 | 0.54 | 0.29 | 190 | **101** | 3px 圆点，和参考本同档 |
+| p22 | 768×1088 | 0.55 | 0.29 | 197 | **61** | 2px 棋盘格，点和缝各 1px |
+
+p22 明暗四项反而更好（纸白 0.55、亮度 197），**只有网屏掉了**——这正是「不能只看明暗」的原因：
+灰度统计分不出「3px 圆点」和「2px 棋盘」。放大对比图 `z768b.jpg`（左 1152、右 768）一眼可见。
+
 并排效果见 `impact-vs-reference.jpg`（左：参考本子 021 页；右：`impact` 画风 v4）。
 
 代价是慢：1152×1632 一页约 **233 秒**（768 约 60–90 秒）。
@@ -71,7 +82,7 @@ python references/check_impact.py --project data/projects/<slug> --pages 1-12
 python references/check_impact.py data/projects/<slug>/pages/p03.json   # 只查版式
 ```
 
-**计分制：明暗 6 项 + 出血 1 项，各 1 分，≥5 分合格。**
+**计分制：明暗 6 项 + 出血 1 项 + 网屏 1 项，各 1 分，≥5 分合格。**
 
 | 项 | 门槛 | 参考本子通过率 | 我们改前 |
 |---|---|---:|---:|
@@ -82,14 +93,40 @@ python references/check_impact.py data/projects/<slug>/pages/p03.json   # 只查
 | 纯黑 `dark` | ≤0.28 | 91% | 1/4 |
 | 墨块 `ink` | ≤0.30 | 95% | 2/4 |
 | 出血 `bleed` | ≥0.02 | 89% | 3/4 |
+| 网屏 `screen` | ≥80 | 89%（其余测不出，不计分） | — |
 
 > **为什么用计分不用「全部通过」**：参考本子每一项单独都有 89–99% 通过，
 > 但 7 项**同时**通过只有 71%（86% 是旧数字，含了作废的悬殊项）。
 > 计分制下它 92% 合格，我们改前的页 1–3 分，分得很开。
+> 加 `screen` 项之后重测：**参考本前 60 页 58/60 合格**（唯二失败的 048/049 是跨页彩插）。
 
 **「有网点」是否决项，不是加分项。** 中间调低于 0.13 说明这张图根本没有网点——
 是线稿，不是印刷页，不管其他项多高都直接判不合格。第一版就栽在这里：
 它拿了 8/8 满分，但并排一看就是张干净线稿。
+
+**「网屏」只在测得出时计分。** `mid` 过了只证明「有灰」，不证明「灰是网点」——
+模型很容易给你一片沙粒或渐变灰，`mid` 照样 0.30。`screen_of()` 的做法是：
+按 8px 块求墨覆盖率，找一片覆盖率 0.12–0.60 的连续区域（那就是网点区），
+取其中 24×24 块（192×192 像素）做 FFT 看有没有单一强峰。
+
+**必须在原生分辨率上测，绝不重采样。** 网点周期是像素级的：768 宽的 2px 棋盘放大到 1152，
+会被插值成 3px 软点，分数从 61 虚高到 144——比 1152 原生出的 101 还高，完全失真。
+`check_impact.py` 里明暗用 700 宽的 `gray_of()`，网屏单独用 `gray_native()`。
+
+| 页 | 写法 | `screen` | 结果 |
+|---|---|---:|---|
+| 参考本 021 | 真印刷网点 | **205** | 基准 |
+| 参考本 030 | 大格平涂、网点碎 | 测不出 | 不计分 |
+| p19 | `flat hard-edged tone block` | **None** | 灰色实心块，一个点都没有 |
+| p20 | `dense flat tone block` 铺满 | **25** | 沙粒，频谱平 |
+| p21 | `LIGHT even mid-grey dot field` | **101** | 真网屏，合格 |
+| p22 | 同 p21 但画布 768 | **61** | 2px 棋盘，贴奈奎斯特，不合格 |
+
+测不出（`None`）**不计分也不否决**——参考本自己大半页测不出（整页网点被画进人脸、
+被黑压住，找不到 32×32 的纯网点区），拿它当否决会把 89% 的正常页判死。
+必须在 **1152 宽**上测，不能沿用 `tone_of` 的 700 宽：网点周期约 3px，
+缩到 700 后点和缝糊成一片，覆盖率全落在 0.75 以上，永远找不到网点区。
+
 
 ### 校验自己的预设
 
@@ -228,7 +265,7 @@ python references/check_impact.py <参考本子的页...>
 | 同一页（p14，7 格） | 纸白 | 中间调 | 纯黑 | 亮度 | 判定 |
 | --- | --- | --- | --- | --- | --- |
 | 阴影写成 `solid pure black` | 0.56 | **0.11** | **0.33** | 163 | FAIL 3/7 |
-| 阴影改成 `coarse screentone dots` | 0.59 | **0.19** | **0.22** | 187 | OK 7/7 |
+| 阴影改成 `coarse screentone dots` | 0.59 | **0.19** | **0.22** | 187 | OK 7/7（旧 7 项制） |
 | 参考本子（021 / 017） | 0.51 / 0.56 | 0.28 / 0.27 | 0.21 / 0.17 | 184 / 198 | — |
 
 所以分配是：
@@ -243,6 +280,40 @@ python references/check_impact.py <参考本子的页...>
 等于主动禁掉网点，中间调直接掉到 0.06——被 `mid_min` 判成「这是线稿，不是印刷页」。
 要表达「干净」就写 `bare white paper`，不要用「没有网点」去表达。
 
+### 网点要写成「点阵」，不能写成「色块」（这条是放大对比出来的）
+
+同一页改三版，只动网点那一句，其余措辞和 seed 不动：
+
+| p19→p20→p21 | 网点怎么写 | 纸白 | 中间调 | 亮度 | `screen` | 放大看 |
+|---|---|---:|---:|---:|---:|---|
+| p19 | `flat hard-edged tone block`（成块实心） | 0.64 | 0.16 | 195 | **None** | 一整块**灰**，一个点都没有 |
+| p20 | `dense flat tone block`（铺满整页） | 0.46 | 0.30 | **168** | 25 | 沙粒/噪点，越铺越脏 |
+| p21 | `LIGHT even mid-grey dot field`（浅一号点阵） | 0.54 | 0.29 | 190 | **101** | **规则点阵，和参考本同档** |
+| 参考本 021 | 真印刷网点 | 0.51 | 0.28 | 184 | **205** | — |
+
+三条可以直接照抄的结论：
+
+1. **`tone block` 这个词模型会画成实心灰面。** 想要网点就别用 `block`，
+   用 `dot field` / `screentone dots`，并给它一个浓度：
+   `a light even mid-grey dot field at roughly 25 to 30 percent ink coverage`。
+2. **网点要「铺满背景」才像本子。** p19 只有边角几块，纸白 0.64 太干净；
+   参考本是 0.51。把背景（墙、门、地板、家具、暗面衣褶）全部指定成网点区，
+   纸白自然落到 0.45–0.55。**但浓度要浅**——p20 就是铺满了还加浓，亮度掉到 168。
+3. **判断「是不是网点」不能只看中间调。** p19 中间调 0.16 已经「有网点」，
+   实际是纯灰面。要 `check_impact.py` 的 `screen` 项（FFT 频谱尖峰）才分得开。
+
+写 p21 那版的实际句子（每格都带，别只写在 scene 里）：
+
+> `The entire door and the wall behind her are one flat LIGHT even tone block with hard edges;`
+> `the tone is a light even mid-grey dot field, distinctly lighter than the black contour lines.`
+
+scene 里对应改成：
+
+> `About 45 percent of the page is flat tone blocks, but those blocks are LIGHT AND EVEN — a mid-grey`
+> `dot field at roughly 25 to 30 percent ink coverage, clearly lighter than the black lines around them,`
+> `never a near-black field. About 20 percent is solid black, and about 35 percent is bare white paper.`
+
+
 **绝对不要出现**（出现一个就会把页面拉灰拉暗）：
 
 `dim` `dark` `shadowy` `pitch black` `moody` `gloomy` `dimly lit` `low key`
@@ -250,6 +321,22 @@ python references/check_impact.py <参考本子的页...>
 
 **头发**单独交代：`hair as one solid mass of pure black with a few sharp white highlight streaks`。
 别写 `black hair`——实测同一页只改这一句，墨块 0.299 → 0.149。
+
+### 带角色的页先给「衣服的白」写死（《再多五分钟》p01 实测）
+
+第一张带角色的 impact 页只有 **3/7**：纯黑 0.34、亮度 158。两个元凶都是「实黑」：
+`one big dark umbrella`（伞盖 37% 整块黑）＋ 角色 look 的 `dark hoodie over a white t-shirt`
+（帽衫也涂成整块黑，pn3 平均 109）。只改措辞重渲 → **7/8**：
+
+| 第 1 页 · 3 格 55/28/15 · 1152×1632 | 纸白 | 中间调 | 纯黑 | 亮度 | screen | 分 |
+|---|---:|---:|---:|---:|---:|---:|
+| 改前（伞盖 / 帽衫实黑） | 0.44 | 0.22 | 0.34 | 158 | None | 3/7 |
+| 改后 | 0.57 | 0.27 | 0.16 | 199 | 65 | 7/8 |
+
+改法：伞盖改成 `a flat LIGHT even mid-grey dot field at roughly 25 to 30 percent ink coverage
+with hard straight edges, not solid black`；给每个角色补一句 `his hoodie and T-shirt are bare
+white paper with thin black contour lines only`；scene 配比从 50/30/20 改 **60/30/10**。
+剩下的 `screen` 65（阈 80）还差一口气，其它全过。
 
 ---
 
@@ -262,7 +349,7 @@ python references/check_impact.py <参考本子的页...>
 两者不冲突：
 
 - 想画得**稳**（不出错）→ 用 `PAGE-METRICS.md` 的地板线
-- 想画得**像这本**（高冲击）→ 用 `check_impact.py` 的 5/7
+- 想画得**像这本**（高冲击）→ 用 `check_impact.py` 的 ≥5/8
 
 注意参考本子按通用「好页线」只过 57%——它是偏黑的高反差例外。
 **这正是它看起来有冲击力的原因**：纯黑比一般本子多（0.17 vs 0.19 中位差不多，

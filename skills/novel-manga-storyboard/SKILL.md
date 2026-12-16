@@ -28,19 +28,22 @@ description: 把小说原文改编成漫画分镜（ネーム）时使用：给�
 
 **要「像这一本」的冲击力 → 用 `impact` 画风 + `check_impact.py`。**
 从一本高反差本子（`楓と鈴`，抽 80 页）量出来的预设：`"style": "impact"`，
-画布 **1152×1632**，出图后 `python references/check_impact.py <图>` 必须 **≥5/7**。
+画布 **1152×1632**，出图后 `python references/check_impact.py <图>` 必须 **≥5/8**。
 改前我们自己的页 1–3 分（纸白 0.26–0.39、中间调 0.35–0.48、亮度偏低），
-改后 6/7（纸白 0.56、中间调 0.16、亮 174、出血 0.24）。
+改后 **8/8**（纸白 0.54、中间调 0.29、亮 190、出血 0.21、网屏 101）。
 **中间调 < 0.13 直接否决**——那是线稿，不是印刷页，其他项满分也没用。
+**网点要写 `dot field` 不能写 `tone block`**：后者模型画成实心灰面（`screen=None`），
+前者才是点阵（`screen=101`）；`screen` 必须在原生分辨率上测，缩放会虚高。
 版式不靠数字判（我试过，探测器在参考本子上失灵）：靠**并排看图**，
 `python references/compare_page.py <参考页> <你的页>`。详见 `references/IMPACT-STYLE.md`。
 
-**版面对了、画风还是「干净但平」，那是画风不在提示词里。** 实测两个 MOSS 底座 LoRA，
-同一份 `p01.json` 只换 LoRA：无 LoRA 的中间调 0.550（超上限，整页发灰），
-换成 `Anime-seinen s=1.3` 后中间调 0.532、纯黑 0.117、亮度 201.7——**是四版里最贴目标带的**
-（纸白仍差 0.008，别当达标证明）。接法和强度怎么挑见 `references/STYLE-LORA.md`。
-**但 LoRA 改不了版式**（巨格/横带由 `bbox` 决定，`compile` 写进 `<|layout|>`），
-顺序永远是**先把七条铁律写对，再用 LoRA 调质感**。
+**版面对了、画风还是「干净但平」，先别急着上 LoRA。** 做控制变量（画布 768/1152 ×
+有无 LoRA × 措辞提不提网点）量下来，**决定因素是画布宽度和措辞，不是 LoRA**：
+768 宽不管挂不挂 LoRA 都出不了可辨认网点，1152 宽不挂 LoRA 也能出。
+LoRA 管的是「墨线质感」这类提示词抢不过的东西，等画布和措辞都调到极限还差一口气再上。
+接法、强度和四个版本的实测见 `references/STYLE-LORA.md`。
+**LoRA 也改不了版式**（巨格/横带由 `bbox` 决定，`compile` 写进 `<|layout|>`），
+顺序永远是**先把七条铁律写对，再调质感**。
 
 ## 开工前：先问
 
@@ -297,11 +300,11 @@ python references/check_storyboard.py 分镜稿.md --patches <项目>/patches   
 - `references/STYLE-LORA.md` — **画风 LoRA**：两个实测过的 MOSS LoRA、接进 ComfyUI 工作流的节点写法、
   强度怎么挑、为什么它改不了版式。版面对了但「平」的时候读这份
 - `references/style-lora-comparison.jpg` — 同一页四个 LoRA 版本的并排对比（无 LoRA / Alpha 0.8 / Anime 1.3 / CLI）
-- `references/IMPACT-STYLE.md` — **冲击力画风**：`impact` 预设的来历、7 项计分判据、
+- `references/IMPACT-STYLE.md` — **冲击力画风**：`impact` 预设的来历、8 项计分判据（含网屏）、
   三种页型、格数分布（一半满版 / 两成碎格）、写 desc 的固定句与禁用词。
   用户说「要像某某本子那种冲击力」时读这份
 - `references/impact_profile.json` — 上面那份预设的机器可读版（阈值 + 参考分布 + 版式配方），`check_impact.py` 直接读它
 - `references/check_impact.py` — **冲击力自检**：`<图或 page.json>` / `--project <目录> --pages 1-12`；
-  明暗 6 项 + 出血 1 项，≥5 分合格。出图后跑一遍
+  明暗 6 项 + 出血 1 项 + 网屏 1 项，≥5 分合格。出图后跑一遍
 - `references/compare_page.py` — **并排对比**：`<参考页或目录> <我的页或目录>`，
   数字过了但「一看就不像」时用它，目录模式会自动挑冲击力最强的参考页

@@ -119,7 +119,7 @@ export const STYLES = [
         // 出图容易糊成一片中间调；这一版把「大片留白 + 实心纯黑 + 不要灰渐变」
         // 写进 phrase，因为实测中间调 >0.32 的页就是发灰、没有冲击力。
         // 阈值与自检见 skills/novel-manga-storyboard/references/impact_profile.json
-        // 和 check_impact.py（明暗 6 项 + 出血，≥5/7 合格；中间调 <0.13 直接否决）。
+        // 和 check_impact.py（明暗 6 项 + 出血 + 网屏，≥5/8 合格；中间调 <0.13 直接否决）。
         // 注意：格子尺寸比不是判据——那个数字曾因「找白缝」探测器在参考本子上
         // 失灵而虚高到 6.8×，真实中位 1.44×，详见 IMPACT-STYLE.md §3。
         value: 'impact',

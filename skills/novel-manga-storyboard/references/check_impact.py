@@ -52,6 +52,11 @@ def gray_of(path, width=WORK_WIDTH):
     return np.asarray(im, dtype=np.float32)
 
 
+def gray_native(path):
+    """原生分辨率灰度——只给 screen_of 用（网屏是像素级的，不能缩放）。"""
+    return np.asarray(Image.open(path).convert("L"), dtype=np.float32)
+
+
 def tone_of(arr):
     """口径与 measure_page.py 一致：paper = 本页灰度 96 百分位。"""
     paper_level = float(np.percentile(arr, 96))
@@ -65,6 +70,51 @@ def tone_of(arr):
     gy = np.abs(np.diff(arr, axis=0)).mean()
     return dict(paper=light, mid=mid, dark=dark, ink=ink,
                 mean=float(arr.mean()), edge=float((gx + gy) / 2))
+
+
+def screen_of(arr, block=8, win=24, purity=0.6):
+    """网屏周期性：中间调到底是真的网点，还是灰面/沙粒。
+
+    做法：按 block×block 求墨覆盖率，找一片覆盖率落在 0.12–0.60 的连续区域
+    （那就是「网点区」），取其中 win×win 块（=192×192 像素）做 FFT，看有没有单一强峰。
+
+    **在图片原生宽度上测，绝不重采样。** 网点的周期是像素级的，
+    缩放会直接改变频谱：768 的页放大到 1152，2px 棋盘被插值成 3px 软点，
+    分数从 61 虚高到 144——比 1152 原生出的 101 还高，完全失真。
+    所以这里不吃 `gray_of()` 的 700 宽，直接收原图数组。
+
+    实测分档（同一份 page.json，只改画布/措辞）：
+      纯灰面填色（p19，`tone block`）  → None（根本找不到网点区）
+      沙粒/噪点（p20，铺满加浓）       → 25
+      768 宽 2px 棋盘（p22）           → 61   ← 有点，但周期贴奈奎斯特，是脏棋盘不是网屏
+      1152 宽 3px 网点（p21）          → 101
+      参考本真印刷网点（原生 2048）     → 可测的 124/239 页里 p10=95、中位 205
+    """
+    ink = (arr < 128).astype(np.float32)
+    h, w = arr.shape
+    hh, ww = h // block * block, w // block * block
+    if hh < win * block or ww < win * block:
+        return None
+    blk = ink[:hh, :ww].reshape(hh // block, block, ww // block, block).mean(axis=(1, 3))
+    mask = (blk > 0.12) & (blk < 0.60)
+    if mask.sum() < win * win * 0.5:
+        return None
+    cs = mask.astype(np.float32).cumsum(0).cumsum(1)
+    best = None
+    for y in range(0, mask.shape[0] - win, 4):
+        for x in range(0, mask.shape[1] - win, 4):
+            s = cs[y + win, x + win] - cs[y, x + win] - cs[y + win, x] + cs[y, x]
+            if best is None or s > best[0]:
+                best = (s, y, x)
+    s, y, x = best
+    if s < win * win * purity:       # 这片「网点区」不够纯，别硬测
+        return None
+    patch = arr[y * block:(y + win) * block, x * block:(x + win) * block]
+    patch = patch - patch.mean()
+    F = np.abs(np.fft.fftshift(np.fft.fft2(patch)))
+    cy, cx = np.array(F.shape) // 2
+    F[cy - 1:cy + 2, cx - 1:cx + 2] = 0      # 去掉直流和最低频
+    return float(F.max() / (F.mean() + 1e-6))
 
 
 def _runs(mask, minlen):
@@ -146,12 +196,17 @@ def layout_from_page_json(path):
 
 # ------------------------------------------------------------------ judging
 
-def score(tone, layout, bleed, prof):
+def score(tone, layout, bleed, prof, screen=None):
     """返回 (得分, 满分, [(项名, 是否通过, 说明)], 否决原因或 None)。
 
     「有网点」是否决项而不是计分项：一张纯线稿其他 6 项都能过，
     但中间调低于 mid_min 说明根本没有网点，那就不是印刷页。
     靠计分挡不住（7/9 仍然合格），所以单列成 veto。
+
+    「网屏」只在测得出来时计分：中间调够了、但频谱是平的（沙粒/渐变灰），
+    说明那块灰不是印刷网点。测不出来（纯灰面填色、或这页没有成片网点区）
+    就不计这一项，只给一行提醒——参考本自己也有大半页测不出，
+    拿它当否决会把正常页全判死。
     """
     g = prof["gates"]
     items = []
@@ -174,6 +229,11 @@ def score(tone, layout, bleed, prof):
         ]
         if tone["mid"] < g["mid_min"]:
             veto = f"没有网点（中间调 {tone['mid']:.2f} < {g['mid_min']}）：这是线稿，不是印刷页"
+
+    if screen is not None:
+        items.append(("网屏", screen >= g["screen_min"],
+                      f"{screen:.0f}（≥{g['screen_min']}，频谱尖峰；"
+                      f"平=沙粒或渐变灰，不是网点）"))
 
     if layout and layout["panels"] >= 2:
         # 只留主格占比。悬殊（disparity）不进判据——参考本子真实中位 1.44×，
@@ -209,8 +269,9 @@ def check_image(path, prof):
     if tone is None:
         return 0, 0, [("读图", False, "太暗，读不出纸白")], {}, 1
     bleed = bleed_of(arr)
-    got, total, items, veto = score(tone, None, bleed, prof)
-    return got, total, items, dict(tone=tone, bleed=bleed), veto
+    screen = screen_of(gray_native(path))
+    got, total, items, veto = score(tone, None, bleed, prof, screen)
+    return got, total, items, dict(tone=tone, bleed=bleed, screen=screen), veto
 
 
 def check_page_json(path, prof):
@@ -236,7 +297,7 @@ def parse_pages(spec):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="按冲击力预设检查页面（明暗 6 项 + 出血，≥5/7 合格）")
+    ap = argparse.ArgumentParser(description="按冲击力预设检查页面（明暗 6 项 + 出血 + 网屏，≥5/8 合格）")
     ap.add_argument("paths", nargs="*", help="PNG/JPG 或 page.json")
     ap.add_argument("--project", help="存档目录，配合 --pages 批量检查")
     ap.add_argument("--pages", help="1-12 或 1,3,5")
@@ -296,9 +357,18 @@ def main(argv=None):
             bits.append(f"格{ly['panels']} 主格{ly['dom']:.2f}")
         if d.get("bleed") is not None:
             bits.append(f"出血{d['bleed']:.2f}")
+        if d.get("screen") is not None:
+            bits.append(f"网屏{d['screen']:.0f}")
         print(f"{mark} {r['score']}/{r['total']}（需 {r['need']}）  {name:<26} {'  '.join(bits)}")
         if r["veto"]:
             print(f"       ✗ 否决：{r['veto']}")
+        if "screen" in d and d["screen"] is None:
+            mid = (d.get("tone") or {}).get("mid")
+            if mid is not None and mid >= prof["gates"]["mid_min"]:
+                print("       · 网屏测不出，但中间调有灰：多半是**实心灰面**（不是网点），"
+                      "放大看确认；参考本也有 37% 的页测不出，所以不计分")
+            else:
+                print("       · 网屏测不出：这页没有中间调区（全留白或全黑），该项不计分")
         if args.verbose or not r["ok"]:
             for it in r["items"]:
                 if not it["ok"] or args.verbose:
