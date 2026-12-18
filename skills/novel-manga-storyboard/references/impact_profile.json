@@ -1,0 +1,87 @@
+{
+  "name": "impact-kurotome",
+  "label": "冲击力强（高反差本子）",
+  "source": {
+    "book": "[きょくちょ] 楓と鈴 (全) [中国翻訳] [無修正] [DL版]",
+    "pages_sampled": 80,
+    "method": "measure_page.py 同款口径（paper = 本页灰度 96 百分位），每 3 页取 1 页",
+    "measured_at": "2026-12-16",
+    "note": "所有阈值从这本自己的分布反推，不是手挑的。参考本子按这套判据 92% 达标（≥5/7 项），我们改前的页 1–3 项。"
+  },
+  "canvas": [1152, 1632],
+  "aspect": 0.7059,
+
+  "gates": {
+    "paper_min": 0.45,
+    "mid_min": 0.13,
+    "mid_max": 0.32,
+    "mean_min": 175.0,
+    "dark_max": 0.28,
+    "ink_max": 0.30,
+    "dom_min": 0.45,
+    "bleed_min": 0.02,
+    "screen_min": 80.0,
+    "pass_score": 5,
+    "max_score": 8,
+    "note": "明暗 6 项 + 出血 1 项，各 1 分，≥5 分合格（参考本子 92% 达标，我们改前 1–3 分）。单看任何一项都会误判，所以用计分不用与门。mid_min=0.13（参考本子 p05=0.142）是后补的：没有它，一张纯线稿（中间调 0.09）能拿满分，但它不是印刷页——低于它直接否决。**格子悬殊 disparity 已从判据里删掉**：那个数字是「找白缝」探测器在参考本子上失灵造成的假象（参考本子格子之间没有贯通白缝，整页会被当成 1 格），按 2D 正确重数后中位只有 1.44×，用它判分会把 76% 的正常页判死。版式靠眼睛看，见 IMPACT-STYLE.md §3。"
+  },
+
+  "reference_distribution": {
+    "paper": {"p10": 0.49, "p25": 0.54, "p50": 0.58, "p75": 0.65, "p90": 0.69},
+    "mid":   {"p10": 0.16, "p25": 0.18, "p50": 0.23, "p75": 0.27, "p90": 0.32},
+    "dark":  {"p10": 0.10, "p25": 0.13, "p50": 0.17, "p75": 0.22, "p90": 0.27},
+    "ink":   {"p10": 0.08, "p25": 0.11, "p50": 0.15, "p75": 0.19, "p90": 0.25},
+    "mean":  {"p10": 179.6, "p25": 191.9, "p50": 202.3, "p75": 211.5, "p90": 216.7},
+    "edge":  {"p10": 9.2, "p25": 11.1, "p50": 13.6, "p75": 15.8, "p90": 17.5},
+    "disparity": {"p10": 1.00, "p25": 1.00, "p50": 1.44, "p75": 1.99, "note": "只统计多格页（37 页，2D 正确切分）；≥2× 仅 24%，≥1.5× 46%。旧值 6.80 是探测器失灵造成的，已作废"},
+    "dom":   {"p10": 0.25, "p25": 0.35, "p50": 0.52},
+    "top2":  {"p10": 0.67, "p25": 0.74, "p50": 0.85},
+    "bleed": {"p10": 0.02, "p25": 0.04, "p50": 0.10}
+  },
+
+  "panel_count": {"1": 0.52, "2": 0.13, "3": 0.05, "4": 0.03, "5": 0.05, "6+": 0.22,
+                  "note": "⚠ 这组数字来自「找白缝」探测器，**已知系统性偏低，别照抄**。本子的格线是细黑线、格子错落咬合、人物压过格线，白缝探测器会把 3 格并成 1 格。人工看 021.jpg 是 3 格（1 个满宽大格 + 下排 2 格），探测器只会给 1–2 格。格数按这一页有几拍定（DOUJIN-PAGE-GRAMMAR §2 删格测试），别照抄这组数。"},
+
+  "layout": {
+    "disparity_note": "最大格 / 最小格的**高度比**。**不要用它判分**：参考本子中位只有 1.44×，而人工看 021.jpg 是「1 大格 + 2 格」——它的冲击力不来自格子尺寸比，来自「一张大脸顶满 + 几个极小的反应格」这种构图，以及格线被人物压过。这个比值量不出这些。",
+    "dom_note": "主格面积占比，中位 0.52。注意这本的 dom 比通用地板线 0.50 略松，因为大量用满版页（1 格页占 24%）。",
+    "bleed_note": "四边 1.5% 框内深色像素占比，中位 0.10。出血是「压过来」感的来源。"
+  },
+
+  "layout_recipes": [
+    {
+      "id": "A-big-plus-strips",
+      "label": "一个巨格 + 2 条窄条（通用页型）",
+      "disparity": "构图参考，非判据",
+      "ascii": "┌───────────────┐\n│               │\n│   主格 60%    │\n│   脸顶满整格   │\n├───────┬───────┤\n│ 眼 8% │ 手 8% │\n├───────┴───────┤\n│   反应格 24%  │\n└───────────────┘"
+    },
+    {
+      "id": "B-bleed-top",
+      "label": "满版大格压顶 + 下方三小格",
+      "disparity": "构图参考，非判据",
+      "ascii": "┌───────────────┐\n│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│\n│▓  出血大格 70% ▓│\n│▓  画到纸边     ▓│\n├────┬────┬─────┤\n│ 18%│ 18%│ 18% │\n└────┴────┴─────┘"
+    },
+    {
+      "id": "C-breakout",
+      "label": "破框：人物跨格（最强冲击）",
+      "disparity": "构图参考，非判据",
+      "ascii": "┌───────────────┐\n│  上格（被侵入）│\n│      ╱▔▔╲     │\n├─────╱ 头肩 ╲──┤\n│    ╱ 越线压上 ╲│\n│    ╲  主格    ╱│\n├─────╲________╱─┤\n│  左 30% │ 右 70%│\n└────────┴───────┘",
+      "how": "character 的 bbox 越过格线 100–220px；desc 写 broken out to the PANEL ABOVE"
+    }
+  ],
+
+  "desc_phrases": {
+    "must": [
+      "extremely high contrast black and white",
+      "large areas of untouched white paper"
+    ],
+    "solid_black": "实黑只给头发、瞳孔和极小重音（一道睫毛线、一条泪线、一格墙沿）。阴影、墙面、袖子、指缝一律写 coarse screentone dots + 方向，不要写 solid black。实测同一页：阴影写 solid pure black → 纯黑 0.33/中间调 0.11/亮163（FAIL 3/7）；改成 screentone dots → 纯黑 0.22/中间调 0.19/亮187（OK 7/7）。",
+    "never": "不要写 `no screentone` / `no grey`——那是主动禁掉网点，中间调会掉到 0.06 被 mid_min 判成线稿。表达「干净」用 bare white paper。",
+    "tone": "screentone dots and hatching only — no soft airbrush gradient, no grey wash",
+    "hair": "hair as one solid mass of pure black with a few sharp white highlight streaks",
+    "layout": "one enormous panel dominating the page, small reaction strips at 15-25% page width",
+    "bleed": "art running off the page edge, no border on that side",
+    "avoid": ["dim", "dark", "shadowy", "pitch black", "moody", "gloomy",
+              "dimly lit", "low key", "heavy shadows", "dark atmosphere"]
+  }
+}
