@@ -43,7 +43,7 @@ export function cleanRefFile(raw) {
 /**
  * 角色 / 变种参考图元数据（参考人设图）。
  * 图片本体放在项目 images/ 下，这里只记文件与生成信息。
- *   base 角色：{ file, body: 'nude', source, seed, workflow, createdAt, note }
+ *   base 角色：{ file, source, seed, workflow, createdAt, note }
  *   variant ：{ file, source, seed, workflow, createdAt, note }（有基础图时生成会参考基础图）
  */
 export function normalizeRef(raw) {
@@ -52,7 +52,6 @@ export function normalizeRef(raw) {
   const file = cleanRefFile(source?.file || source?.image || source?.url);
   if (!file) return null;
   const out = { file };
-  if (source.body === 'nude') out.body = 'nude';
   if (source.source === 'generated' || source.source === 'uploaded') out.source = source.source;
   const seed = Number(source.seed);
   if (Number.isFinite(seed)) out.seed = Math.trunc(seed);

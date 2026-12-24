@@ -93,22 +93,24 @@ node manga.mjs project set --params '{"lora_data":"<lora:...:0.8>"}'   # 工作�
 node manga.mjs page new --title "第 1 页"
 ```
 
-`--style` 就是画风（`defaults.style`：`mono` / `color` / `sketch` / `real` / `3d`），和网页项目设置里的「默认画风」是同一个字段，之后每页仍可单独改。LoRA 等参数属于工作流自己的 `{{占位符}}`，不是项目字段；建项目后在「项目设置 → 模型设置」里填，CLI 用 `project set --params '{"lora_data":"..."}'`（`--config` 同义）覆盖，值写 `null` 清除覆盖、回退全局。`page new` 默认给**一个占满整页的框**；
-要重排就先清掉它，别在它上面叠。
+`--style` 就是画风（`defaults.style`：`mono` / `color` / `sketch` / `real` / `3d`），和网页项目设置里的「默认画风」是同一个字段，之后每页仍可单独改。LoRA 等参数属于工作流自己的 `{{占位符}}`，不是项目字段；建项目后在「项目设置 → 模型设置」里填，CLI 用 `project set --params '{"lora_data":"..."}'`（`--config` 同义）覆盖，值写 `null` 清除覆盖、回退全局。
+
+**要查当前工作流有哪些参数可配**：直接跑 `node manga.mjs workflow check --json`（普通生图）、`workflow check --snapref --json`（SnapRef）、`workflow list --json`（全部工作流），或 `doctor --json` 一次看三份工作流。**不要读源码或翻工作流 JSON 找参数**——`prompt` / `width` / `height` / `seed` / `image` 和 SnapRef 自动占位符由代码填，其余占位符才是可配参数。`page new` 默认给**一个占满整页的框**；要重排就先清掉它，别在它上面叠。
 
 ### 第 3.5 步：角色参考图（仅启用人物参考时）
 
 用户在第 0 步选了「启用人物参考」时，**写页面前**先建角色表、生成参考图：
 
 ```bash
-node manga.mjs character add --id rin --name "CHARACTER ONE - RIN" --look "永久外貌（发/眼/痣/体型，已知角色 tag 也直接写这里）"
-node manga.mjs character ref generate --id rin          # 基础图：半身 + 三视图，固定裸体
+node manga.mjs character add --id rin --name "CHARACTER ONE - RIN" --look "永久外貌（发/眼/痣/体型；不要写衣服/裸体/内衣）"
+node manga.mjs character ref generate --id rin          # 基础图：半身 + 三视图，代码自动拼 completely nude
 node manga.mjs character variant set --id rin --variant coat --name "WINTER COAT" --look "服装差分"
 node manga.mjs character ref generate --id rin --variant coat   # 变种人设图；默认参考基础图
 node manga.mjs character ref list
 ```
 
 - 参考图按项目默认画风生成；黑白项目会自动把颜色词换成明度词
+- `look` 只写人物永久外貌，不要写衣服/裸体/内衣；基础图由代码自动拼 `completely nude`，变种图只拼基础 `look` + 变种 `look`
 - 变种没生成参考图时，页面渲染会**回退角色基础图**
 - 页面用 `cast` 配置本页角色和变种（网页右栏「本页角色」/ `page cast add`），独立于角色框；渲染时按 `cast` 自动带上对应参考图，没有参考图的角色按普通文本出图
 - 需要 SnapRef 工作流；`doctor` 里「人物参考：」显示未配置时，先按提示安装并导入 `snapref.json`（见 `INSTALL.md`）
@@ -180,6 +182,9 @@ node manga.mjs edit --page 1 --prompt "把左上角气泡的尾巴删掉"
 
 ```bash
 node manga.mjs doctor                                # 检查配置、ComfyUI、有没有新版本
+node manga.mjs workflow check --json                 # 当前普通工作流有哪些占位符参数
+node manga.mjs workflow check --snapref --json       # SnapRef 工作流有哪些占位符参数
+node manga.mjs workflow list --json                  # 所有工作流及参数名
 node manga.mjs project list
 node manga.mjs page list
 node manga.mjs page show --page 1 --summary          # 紧凑大纲，给 AI 看用这个

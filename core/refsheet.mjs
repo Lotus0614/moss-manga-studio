@@ -37,7 +37,7 @@ export function buildReferenceSheet({ character, variant = null, style = 'mono' 
   const variantLook = variant ? String(variant.look || '').trim() : '';
 
   const identity = clean([baseLook, variantLook].filter(Boolean).join(', '));
-  const bodyPhrase = variant ? '' : clean(REFERENCE_SHEET.body.nude);
+  const bodyPhrase = variant ? '' : 'completely nude';
   const subject = [identity, bodyPhrase].filter(Boolean).join(', ');
 
   const styleCaption =
@@ -80,7 +80,6 @@ export function buildReferenceSheet({ character, variant = null, style = 'mono' 
     doc,
     size: [width, height],
     style: styleValue,
-    body: variant ? null : 'nude',
     identity,
     subject,
   };

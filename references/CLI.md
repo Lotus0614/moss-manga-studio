@@ -73,6 +73,8 @@ manga workflow show [--name default.json]
 
 `workflow save` 只做两件事：校验是 API 格式、复制到 `config/workflows/<name>`，然后报告占位符情况。**它不改你的文件**——`{{prompt}}` / `{{width}}` / `{{height}}` 这些由调用方（AI）读懂 JSON 后自己写进文件。保存后默认把它设为当前生图工作流；加 `--no-activate` 只存不切（导修图工作流时必须加）。带 SnapRef 占位符 / `SnapRefMoss` 节点的工作流会被认作 SnapRef 工作流，自动设到 `config.snapref.name`；也可以显式加 `--as snapref`。
 
+> **Agent 查当前工作流有哪些参数**：跑 `manga workflow check --json`（普通）、`manga workflow check --snapref --json`（SnapRef）、`manga workflow list --json`（全部），或 `manga doctor --json`。不要读源码猜参数；`prompt` / `width` / `height` / `seed` / `image` 和 SnapRef 自动占位符由代码填，其余占位符是可配参数。
+
 `workflow check` 的输出：
 
 ```json
@@ -136,7 +138,7 @@ manga project set --project slug --params '{"lora_data":null}'   # 清除覆盖�
 
 角色的外貌只写一次，存在 `project.json` 的 `characters` 里；本页有哪些角色 / 变种由页面 `cast` 单独配置，和角色框无关。
 
-一个角色 = **基础外貌**（脸、发型、肤色、体型基准）+ **任意多个变种**（年龄阶段、服装、裸体、道具）。
+一个角色 = **基础外貌**（脸、发型、肤色、体型基准）+ **任意多个变种**（服装、裸体、道具）。
 换装换状态就加变种，不要新建角色。
 
 ```bash
@@ -156,7 +158,7 @@ manga character ref clear --id reina [--variant 15_nude]
 ```
 
 - 已知动漫 / 游戏角色 tag 直接写进 `--look`，没有单独的 tag 字段
-- `character ref generate --id X`：用当前普通工作流 + Layout JSON 生成基础参考人设图（放大半身 + 三视图），风格跟随项目默认画风；黑白 / 线稿会自动把颜色词换成明度词；基础图固定裸体，没有内衣选项
+- `character ref generate --id X`：用当前普通工作流 + Layout JSON 生成基础参考人设图（放大半身 + 三视图），风格跟随项目默认画风；黑白 / 线稿会自动把颜色词换成明度词。基础图由代码自动拼 `completely nude`；`look` 只写人物永久外貌，不要写衣服 / 裸体 / 内衣
 - `character ref generate --id X --variant V`：生成变种人设图；角色已有基础图时自动参考基础图走 SnapRef 工作流，没有基础图时直接用文生图按文字画
 - 变种没有自己的参考图时，页面渲染回退基础图；`ref set` 可以上传现成图片，`ref clear` 清掉引用（图片文件保留在 `images/`）
 - 渲染时如果本页有可用的角色参考图，会自动切到 `config.snapref.name` 工作流并上传参考图；`manga render --no-ref` 可临时关闭参考图做对比

@@ -130,6 +130,17 @@ manga doctor                          # 查文件 / 占位符 / SnapRefMoss 节�
 
 **没有参数白名单。** 工作流里写什么占位符，就是什么参数。
 
+查当前工作流实际有哪些占位符/参数，直接跑：
+
+```bash
+manga workflow check --json            # 当前普通工作流
+manga workflow check --snapref --json  # SnapRef 工作流
+manga workflow list --json             # 所有工作流和参数名
+manga doctor --json                    # 一次看工作流 / SnapRef / 修图状态和参数
+```
+
+不要读源码或直接翻工作流 JSON 猜参数；`params` 里带 `type` / `hasDefault` / `defaultValue`，但 `prompt`、`width`、`height`、`seed`、`image` 和 SnapRef 自动占位符由代码填，不进设置表单。
+
 **代码自动填的**（不要写进表单，也不用配）：
 
 | 占位符 | 来源 |

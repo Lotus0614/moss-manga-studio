@@ -356,7 +356,7 @@ Clothes: grey zip hoodie worn open (open hoodie), white ribbed camisole (white c
 - **必写死（基础）**：头发长度与刘海（`long hair` / `very long hair` / `bob cut` / `blunt bangs`）、
   瞳色（`grey eyes`）、体型（`slim waist` / `large breasts` / `long legs`）
 - **必写死（变种）**：每件衣服的单品名与状态（`open hoodie` / `denim shorts` / `frayed hem` / `barefoot`）；
-  裸体、制服、睡衣、小时候的衣服各做一个变种
+  裸体、制服、睡衣各做一个变种
 - **加 1–2 个辨识标记**：痣（`mole under eye`）、`ahoge`、固定发饰、眼镜、耳环、疤痕。
   这是唯一能一眼认出「同一个人」的东西——**脸换个种子就变，痣和发饰不变**
 - **纯 tag 最稳**，代价是体型会往词条的平均值靠（更 pin-up、更像设定图）。
@@ -376,8 +376,9 @@ Clothes: grey zip hoodie worn open (open hoodie), white ribbed camisole (white c
 
 项目开启 `useRefs` 后，可以给角色 / 变种生成**参考人设图**，渲染时按页面 `cast`（右栏「本页角色」选的 `ref` + `variant`）自动注入 SnapRef，比只靠 `look` 文字稳得多：
 
-- **基础图**：`manga character ref generate --id 角色`——用 Layout JSON 一次生成「放大半身 + 三视图」，四视图同角色、纯白底、无文字标签。固定裸体，避免参考图里衣服把后续服装锁死。画风跟随项目默认画风；黑白项目会自动把颜色词换明度词。
+- **基础图**：`manga character ref generate --id 角色`——用 Layout JSON 一次生成「放大半身 + 三视图」，四视图同角色、纯白底、无文字标签。基础图由代码自动拼一个 `completely nude`（避免参考图里衣服把后续服装锁死）；`look` 只写人物永久外貌（脸、眼、发、肤色、体型），不要写衣服 / 裸体 / 内衣。画风跟随项目默认画风；黑白项目会自动把颜色词换明度词。
 - **变种图**：`manga character ref generate --id 角色 --variant 变种`——角色已有基础图时自动参考基础图 + 变种 `look` 生成；没有基础图时直接按文字文生图。
+- **按需生成**：变种一般只做服装变化；年龄、发型、种族变了就是另一个人，应新建角色。参考图按需：跨页复用、复杂服装、眼镜 / 发饰这类容易画错的小配饰需要生成；只在一页出现一次的普通简单换装可只用 `look` 文本；只在一格出现的一次性状态直接写进该格 `desc`，不必建变种。
 - **页面选择**：在页面 `cast` 选 `ref` + `variant`（和角色框无关）。变种有参考图用变种图，没有就回退角色基础图；同页同一角色出现多个变种时参考图只取第一次出现的变种并给 warning；多个不同角色各带参考图会自动 `multi_character=true`。
 - **`desc` 照旧只写位置、姿势、场景、临时变化**，长相交给参考图；但 `look` 仍然要写清楚，它是参考图生成和未上传参考图时的底稿。
 - `fidelity` 默认 0.85 左右：太高会死板地照搬参考图身材和衣服，太低会漂脸；`manga render --no-ref` 可以临时关掉参考图对比效果。
@@ -389,8 +390,8 @@ Clothes: grey zip hoodie worn open (open hoodie), white ribbed camisole (white c
 
 1. `look` 里固定写 **2–3 个 tag**：长度 + 造型 + 一个癖性（刘海 / 呆毛 / 发饰），之后每页都用**同一串字面**。
    `ponytail` 写成 `side ponytail`、`twin braids` 写成 `braid`，在模型眼里就是换了个人。
-2. 不在 `character.desc` 里重写发型（外貌只写一次）。这一格确实变了（湿发、被风吹乱、扎起来）才写；
-   经常出现的发型变化（马尾/披发）就建一个变种；一次性特例就把角色框的「外貌追加到这一格」打开，外貌会自动拼进这一格。
+2. 不在 `character.desc` 里重写发型（外貌只写一次）。这一格确实变了（湿发、被风吹乱）才写；
+   经常出现的服装变化建一个变种；发型本身变了（剪短、换发型）就当新角色；一次性特例就把角色框的「外貌追加到这一格」打开，外貌会自动拼进这一格。
 3. 长发容易糊住画面：`hair behind ear`、`hair over shoulder`、`hair pulled back` 能保住脸又不挡动作。
    `hair up` 是**换发型**，不是「把头发撩起来」。
 4. 遮脸 tag（`hair over eyes`、`hair over face`、`bangs pinned back`）只在特写里用，正脸格用了就认不出人。

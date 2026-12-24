@@ -152,35 +152,32 @@ export const STYLES = [
  * 按项目默认画风（STYLES）生成；黑白 / 线稿会把颜色词换成明度词，避免出彩色。
  */
 export const REFERENCE_SHEET = {
-    size: [1536, 1024],
+    size: [1248, 832],
     intro:
         'Character reference sheet on a plain white background. Four separate drawings of the same character arranged side by side with clear space between them: one large front-facing upper-body portrait on the left, and three full-body turnaround views (front view, side view, back view) on the right. No panel borders, no frames, no text, no labels, no watermark. Neutral standing pose, arms slightly away from the body, calm neutral expression, consistent hair, face and body proportions across all four drawings.',
     identityLead: 'The character is {identity}.',
-    body: {
-        nude: 'completely nude, bare skin from the neck down, non-sexual neutral pose, no clothes, no accessories (ignore any clothing mentioned in the character description)',
-    },
     views: [
         {
             key: 'half',
-            bbox: [40, 60, 620, 980],
+            bbox: [32, 48, 504, 800],
             caption:
                 'Large front-facing upper-body portrait from the head to the hips of the same character, {subject}, calm neutral expression, shoulders and collarbone visible.',
         },
         {
             key: 'front',
-            bbox: [640, 100, 920, 960],
+            bbox: [520, 80, 748, 780],
             caption:
                 'Full-body front view of the same character standing straight, facing the viewer, arms slightly away from the sides, legs together, full figure from head to feet, {subject}.',
         },
         {
             key: 'side',
-            bbox: [940, 100, 1220, 960],
+            bbox: [764, 80, 992, 780],
             caption:
                 'Full-body side profile view of the same character standing straight, facing left, arms at the sides, full figure from head to feet, {subject}.',
         },
         {
             key: 'back',
-            bbox: [1240, 100, 1500, 960],
+            bbox: [1008, 80, 1216, 780],
             caption:
                 'Full-body back view of the same character standing straight, arms at the sides, full figure from head to feet, {subject}.',
         },
@@ -264,55 +261,97 @@ export const BUBBLES = [
     {
         value: 'speech',
         label: '对话',
-        phrase: 'white oval speech bubble, thin black outline',
+        phrase: 'white oval speech bubble, thin black outline, single tail',
     },
     {
         value: 'speech-notail',
         label: '对话·无指向',
         // 说话人不在画面里、或不想让尾巴指人时用：无尾巴、无指向
-        phrase: 'white oval speech bubble, thin black outline, no tail, no point, round bubbles',
+        phrase: 'white oval speech bubble, thin black outline, no tail, no point',
+    },
+    {
+        value: 'tall',
+        label: '细长竖椭圆',
+        phrase: 'tall narrow vertical oval speech bubble, smooth outline, single tail, white fill, black outline',
+    },
+    {
+        value: 'rounded',
+        label: '圆角矩形',
+        phrase: 'vertical rounded rectangle speech bubble, smooth rounded corners, single tail, white fill, black outline',
     },
     {
         value: 'shout',
         label: '喊叫',
-        phrase: 'jagged spiky speech bubble',
+        phrase: 'jagged explosion speech bubble, sharp triangular spikes, loud shout bubble, single tail, white fill, black outline',
+    },
+    {
+        value: 'burst',
+        label: '毛刺爆裂',
+        // 整圈密密的放射状毛刺（参考「トゲトゲ吹き出し / 爆発吹き出し」）
+        phrase: 'radial spiky speech bubble, dense short black spikes around the edge, sharp emphasis, white fill, black outline',
+    },
+    {
+        value: 'shock-lines',
+        label: '集中线',
+        // 只有一圈手绘放射线包围文字，没有实心气泡（参考「集中線 / 放射線」）
+        phrase: 'hand-drawn black radial shock lines surrounding the text, spiky concentration lines, no speech bubble outline',
     },
     {
         value: 'whisper',
         label: '小声',
-        phrase: 'small round white speech bubble, tail of tiny circles',
+        phrase: 'small white speech bubble, tail of tiny circles, black outline',
+    },
+    {
+        value: 'whisper-dashed',
+        label: '虚线耳语',
+        phrase: 'small speech bubble with a dotted outline, dotted border, whisper bubble, white fill, black outline',
     },
     {
         value: 'tremble',
         label: '颤抖',
-        phrase: 'white speech bubble with a shaky wavy outline',
+        phrase: 'wavy irregular speech bubble, shaky trembling outline, uneven edges, white fill, black outline',
     },
     {
         value: 'thought',
         label: '内心',
-        phrase: 'white cloud-shaped thought bubble, scalloped edge',
+        phrase: 'cloud-shaped thought bubble, scalloped edges, small circle chain, no pointed tail, white fill, black outline',
     },
     {
         value: 'heart',
         label: '心之声',
-        phrase: 'speech bubble with a dashed outline',
+        phrase: 'dashed-outline speech bubble with a small heart shape, white fill, black outline',
+    },
+    {
+        value: 'cracked',
+        label: '破碎气泡',
+        phrase: 'cracked broken speech bubble, fractured outline, broken pieces, weak voice, white fill, black outline',
+    },
+    {
+        value: 'robot',
+        label: '机械多边形',
+        phrase: 'angular polygonal speech bubble, geometric edges, robot voice bubble, sharp corners, no rounded curves, white fill, black outline',
+    },
+    {
+        value: 'electronic',
+        label: '电子音',
+        phrase: 'rectangular speech bubble with small spikes, electronic voice bubble, noisy electric effect, square corners, white fill, black outline',
     },
     {
         value: 'narration',
         label: '旁白·白框',
         // 压在细节多的画面上也能读清，日漫常见的白底小方框
-        phrase: 'narration in a plain white rectangular box with a thin black border',
+        phrase: 'plain white rectangular narration box, thin black border, no tail',
     },
     {
         value: 'narration-bare',
         label: '旁白·裸字',
         // 无框：字直接压在画面上，靠白色描边浮起来
-        phrase: 'narration printed directly on the artwork, no box, thin white outline',
+        phrase: 'narration printed directly on artwork, no box, thin white outline',
     },
     {
         value: 'sfx',
         label: '拟声词',
-        phrase: 'hand-lettered sound effect, bold brush strokes, no bubble',
+        phrase: 'manga sound effect, hand-lettered',
     },
 ];
 
@@ -350,7 +389,7 @@ export const SNIPPETS = {
     textLock:
         'This page has exactly {panels} panel(s) and exactly {texts} text element(s). Render ONLY the text listed below, with the exact wording given. Do NOT invent any additional dialogue, speech bubble, caption, sound effect or lettering, and do not fill empty space with text — any text that is not listed is an error.',
     bubbleRule:
-        'Dialogue uses white speech bubbles with tails, thoughts use white cloud bubbles with no tail, and narration sits in a small plain white rectangular caption box. Every bubble and caption box stays INSIDE one panel and never crosses a panel border.',
+        'Dialogue uses white speech bubbles with tails, thoughts use white cloud bubbles with no tail, explosive or shocked lines use spiky burst bubbles or radiating shock-line bursts, and narration sits in a small plain white rectangular caption box. Every bubble and caption box stays INSIDE one panel and never crosses a panel border.',
     noLettering:
         'This page contains NO lettering at all: no speech bubbles, no captions, no sound effects, no text of any kind.',
 };

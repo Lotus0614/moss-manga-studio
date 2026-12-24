@@ -701,16 +701,16 @@ async function cmdCharacter() {
     if (sub === 'list') {
       const rows = [];
       for (const char of project.characters) {
-        if (char.ref) rows.push([char.id, '基础', char.ref.body || '', char.ref.file, char.ref.seed ?? '']);
-        else rows.push([char.id, '基础', '', '（无）', '']);
+        if (char.ref) rows.push([char.id, '基础', char.ref.file, char.ref.seed ?? '']);
+        else rows.push([char.id, '基础', '（无）', '']);
         for (const variant of variantsOf(char)) {
-          if (variant.ref) rows.push([`${char.id} / ${variant.id}`, '变种', char.ref?.file ? '参考基础图' : '文生图', variant.ref.file, variant.ref.seed ?? '']);
-          else rows.push([`${char.id} / ${variant.id}`, '变种', '', '（无，页面回退基础图）', '']);
+          if (variant.ref) rows.push([`${char.id} / ${variant.id}`, '变种', variant.ref.file, variant.ref.seed ?? '']);
+          else rows.push([`${char.id} / ${variant.id}`, '变种', '（无）', '']);
         }
       }
       return out(
         { ok: true, characters: project.characters },
-        rows.length ? table(rows, ['角色', '类型', '方式', '文件', 'seed']) : '项目里还没有角色。',
+        rows.length ? table(rows, ['角色', '类型', '文件', 'seed']) : '项目里还没有角色。',
       );
     }
 

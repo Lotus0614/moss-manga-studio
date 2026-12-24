@@ -45,7 +45,7 @@ await test('角色清洗保留 ref，丢弃 tag 字段，参考图元数据只�
   const [clean] = normalizeCharacters([{ ...char, tag: 'togawa sakiko from bang dream' }]);
   assert.equal(clean.tag, undefined);
   assert.equal(clean.ref.file, 'base.png');
-  assert.equal(clean.ref.body, 'nude');
+  assert.equal(clean.ref.body, undefined);
   assert.equal(clean.ref.seed, 1);
   assert.equal(clean.ref.derived, undefined);
   assert.equal(clean.ref.bogus, undefined);
@@ -64,16 +64,24 @@ await test('黑白参考图把颜色词换成明度词，彩色保留原词', ()
   const color = buildReferenceSheet({ character: char, variant: char.variants[0], style: 'color' });
   assert.ok(/dark green coat/i.test(color.json));
   assert.ok(/FULL COLOUR/i.test(color.doc.summary.caption));
+  const [w, h] = mono.size;
+  assert.equal(w, 1248);
+  assert.equal(h, 832);
+  assert.ok(w * h >= 1000000);
   for (const item of mono.doc.items) {
     const [ymin, xmin, ymax, xmax] = item.bbox;
-    assert.ok(ymin >= -512 && ymax <= 512 && xmin >= -768 && xmax <= 768, JSON.stringify(item.bbox));
+    assert.ok(ymin >= -h / 2 && ymax <= h / 2 && xmin >= -w / 2 && xmax <= w / 2, JSON.stringify(item.bbox));
   }
 });
 
-await test('基础参考图固定裸体（没有内衣选项）', () => {
-  const nude = buildReferenceSheet({ character: char, style: 'mono' });
-  assert.ok(/completely nude/i.test(nude.json));
-  assert.equal(nude.body, 'nude');
+await test('基础图自动拼 completely nude，变种图不拼', () => {
+  const base = buildReferenceSheet({ character: char, style: 'mono' });
+  assert.ok(/\bcompletely nude\b/i.test(base.json));
+  assert.equal(base.body, undefined);
+  const variant = buildReferenceSheet({ character: char, variant: char.variants[0], style: 'color' });
+  assert.ok(!/\bnude\b/i.test(variant.json));
+  assert.equal(variant.body, undefined);
+  assert.ok(/dark purple hair/i.test(variant.json) && /dark green coat/i.test(variant.json));
 });
 
 const project = {

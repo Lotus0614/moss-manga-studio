@@ -127,7 +127,7 @@ test('两种旁白：白框与裸字互不混淆', () => {
     createBubbleItem({ kind: 'narration-bare', text: '裸字旁白', bbox: [40, 140, 400, 220] }),
   ];
   const [boxed, bare] = compilePage(page).doc.items.filter((i) => i.label === 'text');
-  assert.ok(/rectangular box/i.test(boxed.caption), boxed.caption);
+  assert.ok(/rectangular .*box/i.test(boxed.caption), boxed.caption);
   assert.ok(!/no box/i.test(boxed.caption), boxed.caption);
   assert.ok(/no box|printed directly/i.test(bare.caption), bare.caption);
   assert.ok(!/rectangular box/i.test(bare.caption), bare.caption);

@@ -116,7 +116,6 @@ export async function prepareReferenceSheet({
     workflow: workflow.name,
     sheet,
     derived,
-    body: variant ? null : 'nude',
     seed,
     upload: derived
       ? { file: character.ref.file, remote: auto.reference_1, name: auto.reference_1.split('/').pop() }
@@ -150,7 +149,6 @@ export async function generateReferenceSheet({
       workflow: prepared.workflow,
       seed: prepared.seed,
       derived: prepared.derived,
-      body: prepared.body,
       prompt: prepared.sheet.json,
       doc: prepared.sheet.doc,
       values: prepared.values,
@@ -187,7 +185,6 @@ export async function generateReferenceSheet({
         }
       : {
           file: stored.file,
-          body: prepared.body,
           source: 'generated',
           seed: prepared.seed,
           workflow: prepared.workflow,
@@ -230,11 +227,7 @@ export async function attachReferenceUpload({
   if (!Buffer.isBuffer(buffer) || !buffer.length) throw httpError('没有收到图片数据');
   const { char, variant } = findTarget(project, characterId, variantId);
   const stored = await saveImage(dir, slug, buffer, ext);
-  const ref = normalizeRef(
-    variant
-      ? { file: stored.file, source: 'uploaded', ...(note ? { note } : {}) }
-      : { file: stored.file, body: 'nude', source: 'uploaded', ...(note ? { note } : {}) }
-  );
+  const ref = normalizeRef({ file: stored.file, source: 'uploaded', ...(note ? { note } : {}) });
   if (variant) variant.ref = ref;
   else char.ref = ref;
   await saveProject(dir, project);

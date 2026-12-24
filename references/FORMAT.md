@@ -43,8 +43,8 @@ MOSS 原生格式的完整字段白名单、`canvas` / `tags` / `palette` 用法
             "name": "CHARACTER ONE - MIO",
             "note": "母亲",        // 中文备注，只给人看
             "look": "40 years old, 1girl, long straight black brown hair, pale skin",
-            "ref": {               // 可选：基础参考人设图（半身 + 三视图，默认裸体）
-                "file": "<sha256>.png", "body": "nude", "source": "generated",
+            "ref": {               // 可选：基础参考人设图（半身 + 三视图，代码自动拼 completely nude）
+                "file": "<sha256>.png", "source": "generated",
                 "seed": 20261224, "workflow": "default.json", "createdAt": "…"
             },
             "variants": [
@@ -63,7 +63,7 @@ MOSS 原生格式的完整字段白名单、`canvas` / `tags` / `palette` 用法
 
 ### characters[]（角色表）
 
-**一个角色只建一次**：`look` 写永远不变的东西，会变的（年龄阶段、服装、裸体、道具）写进 `variants`。
+**一个角色只建一次**：`look` 写永远不变的东西，会变的（服装、裸体、道具）写进 `variants`。
 
 | 字段 | 值 |
 | --- | --- |
@@ -71,8 +71,14 @@ MOSS 原生格式的完整字段白名单、`canvas` / `tags` / `palette` 用法
 | `name` | **必须写成 `CHARACTER ONE - MIO`**：`角色 N - 名字`，编译器靠这个格式把它拼进 summary 的角色表 |
 | `look` | 基础外貌（脸、五官、发型、肤色、体型基准）；已知动漫/游戏角色 tag 也直接写在这里。**不要写汉字名**——汉字会被模型当成要渲染的字画到画面上 |
 | `note` | 中文备注，**只给人看**，不进提示词。写「主角 / 她妈妈 / 15 岁回忆里的样子」这种一眼能认的话 |
-| `ref` | 可选。基础参考人设图元数据：`{ file, body: "nude", source: "generated"\|"uploaded", seed?, workflow?, createdAt?, note? }`。基础图固定裸体。图片本体存在项目 `images/` |
+| `ref` | 可选。基础参考人设图元数据：`{ file, source: "generated"\|"uploaded", seed?, workflow?, createdAt?, note? }`。基础图由代码自动拼 `completely nude`。图片本体存在项目 `images/` |
 | `variants` | 变种数组，可省略。`[{ id, name, look, note, ref? }]`：`look` 是**差分**，会拼在基础 `look` 后面；`name` 是进提示词的英文短标（`NUDE 15`），角色表里显示成 `CHARACTER TWO - HIKARI (NUDE 15)`；`ref` 是该变种的参考人设图（生成时自动参考角色基础图） |
+
+**参考图提示词**直接由 `look` 原文拼成：基础图 = 基础 `look` + 代码自动拼的 `completely nude`；变种图 = 基础 `look` + 变种 `look`（不拼 `completely nude`）。
+
+- `look` **只写人物永久外貌**（脸、五官、发型、肤色、体型基准），不要写衣服、裸体、内衣——这些会跟着基础 `look` 进到每一张图里
+- 基础参考图由代码自动拼一个 `completely nude`，避免参考图里的衣服把后续换装锁死
+- 变种图只拼基础 `look` + 变种 `look`，所以变种 `look` 写衣服 / 裸体等差分
 
 **参考图在渲染时怎么选**（`project.useRefs` 不为 `false` 且页面有可用参考图时自动启用 SnapRef 工作流）：
 - 页面 `cast` 里配了角色 + 变种、变种有 `ref` → 用变种的图
@@ -97,7 +103,6 @@ MOSS 原生格式的完整字段白名单、`canvas` / `tags` / `palette` 用法
 
 - 变种 `id` 规则同角色 `id`；同一角色内不许重复；**没有 `look` 的变种会被丢掉**
 - 变种顺序 = 界面里的顺序，**第一个是默认值**（勾选本页角色、`page cast add` 不写 `--variant` 时用它）
-- 年龄也是可变的：13 / 15 / 18 岁写成三个变种，不要建三个角色
 
 改角色表用 CLI 或网页顶栏「角色表」，别手改 `project.json`：
 
