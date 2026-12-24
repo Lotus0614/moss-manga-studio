@@ -3,6 +3,7 @@
 
 import { html, api, apiPut, useState, useEffect, toast } from '../lib.mjs';
 import { pageField, optionsOf } from '../../config/manga.mjs';
+import { isSnaprefAutoParam } from '../../core/references.mjs';
 
 const AUTO = ['prompt', 'width', 'height', 'seed', 'image'];
 
@@ -23,13 +24,21 @@ export default function ProjectSettings({ slug, open, onClose, onSaved, onOpenGl
           style: (p.defaults || {}).style || 'mono',
           vertical: (p.defaults || {}).vertical !== false,
           canvas: p.canvas || [768, 1280],
+          useRefs: p.useRefs !== false,
           params: { ...(p.params || {}) },
         });
-        const name = cfg.workflow?.name;
-        if (name) {
+        const names = [cfg.workflow?.name, cfg.snapref?.name].filter(Boolean);
+        const all = [];
+        const seen = new Set();
+        for (const name of [...new Set(names)]) {
           const wf = await api(`/api/workflows/${encodeURIComponent(name)}`);
-          setParams((wf.params || []).filter((x) => !AUTO.includes(x.name)));
+          for (const p of wf.params || []) {
+            if (seen.has(p.name)) continue;
+            seen.add(p.name);
+            all.push(p);
+          }
         }
+        setParams(all.filter((x) => !AUTO.includes(x.name) && !isSnaprefAutoParam(x.name)));
       })
       .catch((err) => toast(err.message, 'bad'));
   }, [open, slug]);
@@ -51,6 +60,7 @@ export default function ProjectSettings({ slug, open, onClose, onSaved, onOpenGl
         name: form.name,
         canvas: form.canvas,
         defaults: { style: form.style, vertical: form.vertical },
+        useRefs: Boolean(form.useRefs),
         params: form.params,
       });
       onSaved?.(saved);
@@ -93,6 +103,15 @@ export default function ProjectSettings({ slug, open, onClose, onSaved, onOpenGl
           </div>
         </div>
 
+        <label class="chk" title="需要配置 SnapRef 工作流；页面渲染时自动带上角色 / 变种的参考图">
+          <input
+            type="checkbox"
+            checked=${form.useRefs}
+            onChange=${(e) => setForm({ ...form, useRefs: e.currentTarget.checked })}
+          />
+          人物参考（SnapRef）：渲染页面时自动带上角色 / 变种参考图
+        </label>
+
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
           <div class="field">
             <label>画布宽（16 的倍数）</label>
@@ -106,7 +125,8 @@ export default function ProjectSettings({ slug, open, onClose, onSaved, onOpenGl
         <span class="hint">只影响之后新建的页面；已有页面尺寸不变。</span>
 
         <div class="divider"></div>
-        <span class="label">项目级工作流参数（留空 = 跟随全局）</span>
+        <span class="label">模型设置（工作流参数，留空 = 跟随全局）</span>
+        <span class="hint">参数由当前生图 / SnapRef 工作流的占位符自动列出；例如 LoRA 组合对应 lora_data。</span>
         ${params.length
           ? html`<div class="param-grid">
               ${params.map((p) => {

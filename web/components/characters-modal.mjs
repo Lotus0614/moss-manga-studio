@@ -1,8 +1,8 @@
-// 角色表：项目级人物设定 = 基础外貌 + 任意多个变种（服装 / 裸体 / 年龄阶段）。
-// 独立入口，和「项目设置」分开；页面上的角色项只存 ref + variant，外貌从这里取。
+// 角色表：项目级人物设定 = 基础外貌 + 任意多个变种（服装 / 裸体 / 年龄阶段）+ 参考人设图。
+// 独立入口，和「项目设置」分开；页面上的角色框只存 ref + variant，外貌从这里取。
 // id 一律自动生成，不给手填——它只是存档里的键，用户看的是名字和备注。
 
-import { html, api, apiPut, useState, useEffect, toast } from '../lib.mjs';
+import { html, api, apiPost, apiPut, useState, useEffect, toast } from '../lib.mjs';
 
 function nextId(list, prefix) {
   const used = new Set(list.map((char) => char.id));
@@ -17,24 +17,91 @@ const cleanId = (raw) =>
     .toLowerCase()
     .replace(/[^a-z0-9_-]+/g, '');
 
+const mapProject = (project) =>
+  (project.characters || []).map((char) => ({
+    ...char,
+    variants: (char.variants || []).map((variant) => ({ ...variant })),
+  }));
+
+function buildPayload(rows) {
+  const cleaned = [];
+  const seen = new Set();
+  for (const char of rows) {
+    const id = cleanId(char.id);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const entry = {
+      id,
+      name: String(char.name || '').trim() || id,
+      look: String(char.look || '').trim(),
+    };
+    const note = String(char.note || '').trim();
+    if (note) entry.note = note;
+    if (char.ref?.file) entry.ref = { ...char.ref };
+
+    const variants = [];
+    const vSeen = new Set();
+    for (const variant of char.variants || []) {
+      const vId = cleanId(variant.id);
+      const look = String(variant.look || '').trim();
+      if (!vId || vSeen.has(vId) || !look) continue;
+      vSeen.add(vId);
+      const vNote = String(variant.note || '').trim();
+      variants.push({
+        id: vId,
+        name: String(variant.name || '').trim() || vId,
+        look,
+        ...(vNote ? { note: vNote } : {}),
+        ...(variant.ref?.file ? { ref: { ...variant.ref } } : {}),
+      });
+    }
+    if (variants.length) entry.variants = variants;
+    cleaned.push(entry);
+  }
+  return cleaned;
+}
+
+function readDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('读取图片失败'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function refThumb(slug, ref, onZoom) {
+  if (!ref?.file) return html`<div class="ref-empty">暂无参考图</div>`;
+  const src = `/media/${slug}/${ref.file}`;
+  return html`<button type="button" class="ref-thumb" onClick=${() => onZoom?.(src)}>
+    <img src=${src} alt="" />
+  </button>`;
+}
+
 export default function CharactersModal({ slug, open, onClose, onSaved }) {
   const [list, setList] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [working, setWorking] = useState('');
+  const [zoom, setZoom] = useState('');
 
   useEffect(() => {
     if (!open || !slug) return;
     setList(null);
+    setWorking('');
+    setZoom('');
     api(`/api/projects/${slug}`)
-      .then((project) => {
-        setList(
-          (project.characters || []).map((char) => ({
-            ...char,
-            variants: (char.variants || []).map((variant) => ({ ...variant })),
-          })),
-        );
-      })
+      .then((project) => setList(mapProject(project)))
       .catch((err) => toast(err.message, 'bad'));
   }, [open, slug]);
+
+  useEffect(() => {
+    if (!zoom) return;
+    const onKey = (event) => {
+      if (event.key === 'Escape') setZoom('');
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [zoom]);
 
   if (!open) return null;
 
@@ -78,48 +145,119 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
       ),
     );
 
-  async function save() {
-    const cleaned = [];
-    const seen = new Set();
-    for (const char of rows) {
-      const id = cleanId(char.id);
-      if (!id || seen.has(id)) continue;
-      seen.add(id);
-      const entry = {
-        id,
-        name: String(char.name || '').trim() || id,
-        look: String(char.look || '').trim(),
-      };
-      const note = String(char.note || '').trim();
-      if (note) entry.note = note;
-      const variants = [];
-      const vSeen = new Set();
-      for (const variant of char.variants || []) {
-        const vId = cleanId(variant.id);
-        const look = String(variant.look || '').trim();
-        if (!vId || vSeen.has(vId) || !look) continue;
-        vSeen.add(vId);
-        const vNote = String(variant.note || '').trim();
-        variants.push({
-          id: vId,
-          name: String(variant.name || '').trim() || vId,
-          look,
-          ...(vNote ? { note: vNote } : {}),
-        });
-      }
-      if (variants.length) entry.variants = variants;
-      cleaned.push(entry);
-    }
+  async function persist(sourceRows, { close = false, message = '' } = {}) {
     setBusy(true);
     try {
-      const saved = await apiPut(`/api/projects/${slug}`, { characters: cleaned });
+      const saved = await apiPut(`/api/projects/${slug}`, { characters: buildPayload(sourceRows) });
       onSaved?.(saved);
-      toast('角色表已保存');
-      onClose?.();
+      setList(mapProject(saved));
+      if (close) {
+        toast(message || '角色表已保存');
+        onClose?.();
+      }
+      return saved;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function save() {
+    try {
+      await persist(rows, { close: true, message: '角色表已保存' });
+    } catch (err) {
+      toast(err.message, 'bad');
+    }
+  }
+
+  async function generateRef(index, vIndex) {
+    const char = rows[index];
+    const id = cleanId(char?.id);
+    if (!id) {
+      toast('先给角色填一个 id', 'bad');
+      return;
+    }
+    const variant = vIndex === null || vIndex === undefined ? null : char.variants?.[vIndex];
+    const key = `${id}:${variant?.id || 'base'}`;
+    if (working) return;
+    setWorking(key);
+    try {
+      // 生成用的是已保存的项目数据：先把当前编辑存盘
+      await persist(rows, { close: false });
+      const res = await apiPost(`/api/projects/${slug}/refs/generate`, {
+        characterId: id,
+        variantId: variant ? cleanId(variant.id) : '',
+      });
+      if (res.project) {
+        setList(mapProject(res.project));
+        onSaved?.(res.project);
+      }
+      toast(`参考图已生成（seed ${res.seed}）`);
     } catch (err) {
       toast(err.message, 'bad');
     } finally {
-      setBusy(false);
+      setWorking('');
+    }
+  }
+
+  async function uploadRef(index, vIndex, event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (file.size > 16 * 1024 * 1024) {
+      toast('图片太大了（上限 16MB）', 'bad');
+      return;
+    }
+    const char = rows[index];
+    const id = cleanId(char?.id);
+    if (!id) {
+      toast('先给角色填一个 id', 'bad');
+      return;
+    }
+    const variant = vIndex === null || vIndex === undefined ? null : char.variants?.[vIndex];
+    const key = `${id}:${variant?.id || 'base'}`;
+    if (working) return;
+    setWorking(key);
+    try {
+      await persist(rows, { close: false });
+      const data = await readDataUrl(file);
+      const res = await apiPost(`/api/projects/${slug}/refs/upload`, {
+        characterId: id,
+        variantId: variant ? cleanId(variant.id) : '',
+        data,
+      });
+      if (res.project) {
+        setList(mapProject(res.project));
+        onSaved?.(res.project);
+      }
+      toast('参考图已上传');
+    } catch (err) {
+      toast(err.message, 'bad');
+    } finally {
+      setWorking('');
+    }
+  }
+
+  async function clearRef(index, vIndex) {
+    if (working) return;
+    const nextRows = rows.map((char, i) => {
+      if (i !== index) return char;
+      if (vIndex === null || vIndex === undefined) {
+        const { ref, ...rest } = char;
+        return rest;
+      }
+      return {
+        ...char,
+        variants: (char.variants || []).map((variant, j) =>
+          j === vIndex ? (() => { const { ref, ...rest } = variant; return rest; })() : variant,
+        ),
+      };
+    });
+    try {
+      await persist(nextRows, { close: false });
+      toast('已清除参考图（保存后生效）');
+    } catch (err) {
+      toast(err.message, 'bad');
     }
   }
 
@@ -131,10 +269,6 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
         <button class="btn sm ghost" onClick=${onClose}>关闭</button>
       </header>
       <div class="body">
-        <div class="modal-tip">
-          基础外貌写永远不变的东西（脸、眼、发、肤色、体型基准）；变种写会变的东西（年龄阶段、服装、裸体、道具），角色框里选完人再选变种。名字用罗马音，提示词里的汉字会被画到画面上。
-        </div>
-
         ${list === null
           ? html`<div class="hint">读取中…</div>`
           : rows.length
@@ -162,14 +296,45 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
 
                     <div class="cast-body">
                       <div class="cast-block base">
-                        <span class="cast-label">基础外貌 · 永远不变</span>
-                        <textarea
-                          class="textarea"
-                          style="min-height:56px"
-                          placeholder="英文：发型、五官、肤色、体型"
-                          value=${char.look}
-                          onInput=${(e) => patch(i, { look: e.currentTarget.value })}
-                        ></textarea>
+                        <div class="cast-row">
+                          <div class="cast-main">
+                            <span class="cast-label">基础外貌</span>
+                            <textarea
+                              class="textarea"
+                              style="min-height:96px"
+                              placeholder="英文：发型、五官、肤色、体型"
+                              value=${char.look}
+                              onInput=${(e) => patch(i, { look: e.currentTarget.value })}
+                            ></textarea>
+                          </div>
+                          <div class="cast-ref-col">
+                            <span class="cast-label">基础参考图</span>
+                            <div class="ref-area">
+                              ${refThumb(slug, char.ref, setZoom)}
+                              <div class="ref-actions">
+                                <button
+                                  class="btn sm"
+                                  disabled=${Boolean(working) || busy}
+                                  onClick=${() => generateRef(i, null)}
+                                >
+                                  ${working === `${cleanId(char.id)}:base` ? '生成中…' : char.ref ? '重新生成' : '生成参考图'}
+                                </button>
+                                <label class="btn sm ghost" style="cursor:pointer">
+                                  上传
+                                  <input
+                                    type="file"
+                                    accept="image/png,image/jpeg,image/webp"
+                                    style="display:none"
+                                    onChange=${(e) => uploadRef(i, null, e)}
+                                  />
+                                </label>
+                                ${char.ref
+                                  ? html`<button class="btn sm ghost" disabled=${Boolean(working)} onClick=${() => clearRef(i, null)}>清除</button>`
+                                  : null}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
                       </div>
 
                       <div class="cast-block variants">
@@ -196,13 +361,43 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
                               />
                               <button class="btn sm ghost" title="删除变种" onClick=${() => removeVariant(i, j)}>×</button>
                             </div>
-                            <textarea
-                              class="textarea"
-                              style="min-height:44px"
-                              placeholder="英文：15 years old, slim, medium breasts, completely naked"
-                              value=${variant.look}
-                              onInput=${(e) => patchVariant(i, j, { look: e.currentTarget.value })}
-                            ></textarea>
+                            <div class="cast-row">
+                              <div class="cast-main">
+                                <textarea
+                                  class="textarea"
+                                  style="min-height:88px"
+                                  placeholder="英文：15 years old, slim, medium breasts, completely naked"
+                                  value=${variant.look}
+                                  onInput=${(e) => patchVariant(i, j, { look: e.currentTarget.value })}
+                                ></textarea>
+                              </div>
+                              <div class="cast-ref-col">
+                                <div class="ref-area">
+                                  ${refThumb(slug, variant.ref, setZoom)}
+                                  <div class="ref-actions">
+                                    <button
+                                      class="btn sm"
+                                      disabled=${Boolean(working) || busy}
+                                      onClick=${() => generateRef(i, j)}
+                                    >
+                                      ${working === `${cleanId(char.id)}:${cleanId(variant.id)}` ? '生成中…' : variant.ref ? '重新生成' : '生成参考图'}
+                                    </button>
+                                    <label class="btn sm ghost" style="cursor:pointer">
+                                      上传
+                                      <input
+                                        type="file"
+                                        accept="image/png,image/jpeg,image/webp"
+                                        style="display:none"
+                                        onChange=${(e) => uploadRef(i, j, e)}
+                                      />
+                                    </label>
+                                    ${variant.ref
+                                      ? html`<button class="btn sm ghost" disabled=${Boolean(working)} onClick=${() => clearRef(i, j)}>清除</button>`
+                                      : null}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
                           </div>`,
                         )}
                         <div class="row">
@@ -221,8 +416,13 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
       </div>
       <footer>
         <button class="btn ghost" onClick=${onClose}>取消</button>
-        <button class="btn inv" disabled=${busy || list === null} onClick=${save}>${busy ? '保存中…' : '保存'}</button>
+        <button class="btn inv" disabled=${busy || Boolean(working) || list === null} onClick=${save}>${busy ? '保存中…' : '保存'}</button>
       </footer>
     </div>
+    ${zoom
+      ? html`<div class="ref-lightbox" onClick=${() => setZoom('')}>
+          <img src=${zoom} alt="" onClick=${(e) => e.stopPropagation()} />
+        </div>`
+      : null}
   </div>`;
 }

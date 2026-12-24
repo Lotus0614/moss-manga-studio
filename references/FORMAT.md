@@ -35,14 +35,24 @@ MOSS 原生格式的完整字段白名单、`canvas` / `tags` / `palette` 用法
     "size": "page",               // 画布档位：page | page-hd | square | wide
     "canvas": [896, 1152],        // 实际像素，16 的倍数；新页继承它
     "defaults": { "style": "mono", "vertical": true },
-    "characters": [               // 角色表：一个角色 = 基础外貌 + 任意多个变种
+    "useRefs": true,              // 人物参考开关：页面有可用参考图时走 SnapRef 工作流
+    "params": { "lora_data": "<lora:...:0.4>" },  // 可选：项目级工作流参数覆盖（由 project set --params 写入，例如 lora_data）
+    "characters": [               // 角色表：一个角色 = 基础外貌 + 任意多个变种 + 参考人设图
         {
             "id": "mio",
             "name": "CHARACTER ONE - MIO",
             "note": "母亲",        // 中文备注，只给人看
             "look": "40 years old, 1girl, long straight black brown hair, pale skin",
+            "ref": {               // 可选：基础参考人设图（半身 + 三视图，默认裸体）
+                "file": "<sha256>.png", "body": "nude", "source": "generated",
+                "seed": 20261224, "workflow": "default.json", "createdAt": "…"
+            },
             "variants": [
-                { "id": "home", "name": "HOME", "note": "在家", "look": "a beige cardigan over a white blouse, a long skirt" }
+                {
+                    "id": "home", "name": "HOME", "note": "在家",
+                    "look": "a beige cardigan over a white blouse, a long skirt",
+                    "ref": { "file": "<sha>.png", "source": "generated" }  // 可选变种参考图
+                }
             ]
         }
     ],
@@ -59,9 +69,18 @@ MOSS 原生格式的完整字段白名单、`canvas` / `tags` / `palette` 用法
 | --- | --- |
 | `id` | ASCII，页面里用 `ref` 引用它。网页里新建时自动生成，不用手填 |
 | `name` | **必须写成 `CHARACTER ONE - MIO`**：`角色 N - 名字`，编译器靠这个格式把它拼进 summary 的角色表 |
-| `look` | 基础外貌（脸、五官、发型、肤色、体型基准）。**不要写汉字名**——汉字会被模型当成要渲染的字画到画面上 |
+| `look` | 基础外貌（脸、五官、发型、肤色、体型基准）；已知动漫/游戏角色 tag 也直接写在这里。**不要写汉字名**——汉字会被模型当成要渲染的字画到画面上 |
 | `note` | 中文备注，**只给人看**，不进提示词。写「主角 / 她妈妈 / 15 岁回忆里的样子」这种一眼能认的话 |
-| `variants` | 变种数组，可省略。`[{ id, name, look, note }]`：`look` 是**差分**，会拼在基础 `look` 后面；`name` 是进提示词的英文短标（`NUDE 15`），角色表里显示成 `CHARACTER TWO - HIKARI (NUDE 15)` |
+| `ref` | 可选。基础参考人设图元数据：`{ file, body: "nude", source: "generated"\|"uploaded", seed?, workflow?, createdAt?, note? }`。基础图固定裸体。图片本体存在项目 `images/` |
+| `variants` | 变种数组，可省略。`[{ id, name, look, note, ref? }]`：`look` 是**差分**，会拼在基础 `look` 后面；`name` 是进提示词的英文短标（`NUDE 15`），角色表里显示成 `CHARACTER TWO - HIKARI (NUDE 15)`；`ref` 是该变种的参考人设图（生成时自动参考角色基础图） |
+
+**参考图在渲染时怎么选**（`project.useRefs` 不为 `false` 且页面有可用参考图时自动启用 SnapRef 工作流）：
+- 页面 `cast` 里配了角色 + 变种、变种有 `ref` → 用变种的图
+- 否则角色有基础 `ref` → 回退基础图
+- 都没有 → 该角色不注入参考图，只靠 `look` 文本
+- 同一角色同页出现多个变种 → 参考图取第一次出现的变种，并给一条 warning
+- 多个不同角色分别带参考图 → 自动 `multi_character=true`，每个角色占一张参考卡（最多 8 张）
+- 整页没有可用参考图 → 仍用普通工作流，不上传参考图
 
 ```jsonc
 {
@@ -77,7 +96,7 @@ MOSS 原生格式的完整字段白名单、`canvas` / `tags` / `palette` 用法
 ```
 
 - 变种 `id` 规则同角色 `id`；同一角色内不许重复；**没有 `look` 的变种会被丢掉**
-- 变种顺序 = 界面里的顺序，**第一个是默认值**（勾选角色、`page add-character` 不写 `--variant` 时用它）
+- 变种顺序 = 界面里的顺序，**第一个是默认值**（勾选本页角色、`page cast add` 不写 `--variant` 时用它）
 - 年龄也是可变的：13 / 15 / 18 岁写成三个变种，不要建三个角色
 
 改角色表用 CLI 或网页顶栏「角色表」，别手改 `project.json`：
@@ -86,6 +105,9 @@ MOSS 原生格式的完整字段白名单、`canvas` / `tags` / `palette` 用法
 node manga.mjs character add --id mio --name "CHARACTER ONE - MIO" --look "24, long silver-grey hair"
 node manga.mjs character set --id mio --look "…"
 node manga.mjs character variant set --id mio --variant topless --name TOPLESS --look "completely topless, a long skirt"
+node manga.mjs character ref generate --id mio
+node manga.mjs character ref generate --id mio --variant topless
+node manga.mjs character ref set --id mio --file ./mio.png
 node manga.mjs character list
 ```
 
@@ -93,7 +115,7 @@ node manga.mjs character list
 
 ## 2. page.json
 
-页面只有一个数组 `items`：所有元素放一起，用 `type` 区分。
+页面内容元素都在 `items` 里，用 `type` 区分；本页角色单独放在 `cast` 里（独立于角色框）。
 
 ```jsonc
 {
@@ -109,6 +131,9 @@ node manga.mjs character list
     "note": "",            // 整页备注，只给人看，不进 summary（和 item 的 note 一个意思）
     "summaryMeta": [],     // summary.meta，留空 = 用画风自带的
     "summaryCaption": "",  // ⚠️ 整段覆盖，填了格数/文字锁/角色表全部失效。留空
+    "cast": [              // 本页角色（页面级独立配置，不受 character 框绑定）
+        { "ref": "mio", "variant": "home" }
+    ],
     "items": [],
 }
 ```
@@ -121,6 +146,7 @@ node manga.mjs character list
 | `vertical` | bool | 全局文字竖排，默认 `true` |
 | `scene` | longtext | 整页场景 + 版式。**这是剧情和构图唯一的入口**，格式见 TECHNIQUES |
 | `note` | longtext | 整页备注，**只给人看，不进提示词**（和 item 的 note 一样） |
+| `cast` | array | 本页角色：`[{ ref, variant? }]`。独立于角色框，决定 summary 的 `CHARACTERS IN THIS PAGE` 角色表和参考图注入。网页右栏「本页角色」里勾选角色和变种 |
 | `summaryMeta` | tags | `summary.meta`，留空 = 用画风自带的 `meta` |
 | `summaryCaption` | longtext | **整段覆盖**。填了它，`scene`、格数、文字锁、角色表全都不进提示词。**保持空** |
 
@@ -194,27 +220,27 @@ PANEL TWO, the RIGHT panel of the middle row, to the RIGHT of PANEL THREE — cl
 | `ref` | 必填，项目 `characters[].id` |
 | `variant` | 选填，该项目角色的 `variants[].id`。选完角色再选变种，summary 里的外貌 = 基础 + 这个差分 |
 | `desc` | 必填，这一格的完整画面：`编号 + 名字 + 位置 + 姿势` |
-| `castAt` | `summary`（默认）/ `item` / `both`。`summary` = 外貌写进本页角色表，几格共用一份；`item` = 外貌直接拼进这一格的 caption，不占角色表；`both` = 两边都写一份 |
+| `castAt` | `summary`（默认，不把外貌拼进这一格）/ `item` / `both`（把外貌拼进这一格的 caption）。**本页角色表由 `page.cast` 单独控制，和角色框无关** |
 
 编译产物**就是 `desc` 原文**（补一个句号），再加收尾的画风约束。
-没有编号补全、没有位置推断、没有外貌注入——**除非**这一格把「角色信息位置」选成了 `当前 Item` 或 `两者都加`：那时外貌会拼在 `desc` 后面。
+没有编号补全、没有位置推断、没有外貌注入——**除非**这一格把「外貌追加到这一格」选成了开启（旧值 `item` / `both`）：那时外貌会拼在 `desc` 后面。
 
 ```jsonc
 { "type": "character", "id": "c1", "ref": "hikari", "variant": "15_nude", "bbox": [560, 900, 740, 1200],
   "desc": "CHARACTER TWO - HIKARI (NUDE 15), inside PANEL ONE only, filling the CENTRE of PANEL ONE, kneeling" }
 
-// 一次性特例：外貌拼进这一格，不占本页角色表
+// 一次性特例：外貌拼进这一格（不影响本页角色表）
 { "type": "character", "id": "c2", "ref": "mio", "variant": "home", "castAt": "item", "bbox": [80, 200, 420, 700],
   "desc": "CHARACTER THREE - MIO (HOME), inside PANEL ONE only, kneeling, badly bruised on one cheek" }
 // → caption = "CHARACTER THREE - MIO (HOME), inside PANEL ONE only, kneeling, badly bruised on one cheek.
 //              40 years old, 1girl, mature female, …, a beige cardigan over a white blouse, a long skirt."
 ```
 
-- **外貌不写在格子里**，只在角色表里。summary 末尾的 `CHARACTERS IN THIS PAGE` 会自动带上
-- 同一个角色一页出现两次 → 放两个 character 项，各自写 `inside PANEL ONE only`；两个项用了不同变种时，角色表会占两行、名字带变种标
+- **外貌不写在格子里**，在页面 `cast` 里配好本页角色，summary 末尾的 `CHARACTERS IN THIS PAGE` 会自动带上（每个 `ref|variant` 占一行）
+- 同一个角色一页出现两次 → 放两个 character 项，各自写 `inside PANEL ONE only`；页面 `cast` 里配了不同变种时，角色表占两行、名字带变种标
 - 名字用罗马音；台词里叫名字用中文
 - 换装 / 裸体 / 长大或变小 → **建变种**，别新建角色
-- **一次性外貌**（只有这一个镜头特殊：受伤、湿发、临时造型）→ 把「角色信息位置」选成 `当前 Item`，外貌会拼进这一格，`desc` 里只写姿势和这份特例（「badly bruised on one cheek」）。拿不准模型会不会漏看时选 `两者都加`：格子自带一份，角色表也留一行。跟项目角色表完全无关的临时人物（路人、回忆里的人），拉 `native` + `label: "character"` 的框更省事
+- **一次性外貌**（只有这一个镜头特殊：受伤、湿发、临时造型）→ 把「外貌追加到这一格」选成开启，外貌会拼进这一格，`desc` 里只写姿势和这份特例（「badly bruised on one cheek」）。跟项目角色表完全无关的临时人物（路人、回忆里的人），拉 `native` + `label: "character"` 的框更省事
 
 ---
 
@@ -350,7 +376,13 @@ text 项可以用它标文字性质（`ui_text`、`calligraphy`）。只标「�
         { "id": "v003", "page": "p01", "image": "/media/<slug>/<sha>.png",
           "kind": "render", "seed": 909507867, "width": 768, "height": 1280,
           "steps": 11, "cfg": 2, "sampler": "euler", "scheduler": "sgm_uniform",
-          "workflow": "moss-user.json", "ms": 18183 },
+          "workflow": "moss-user.json", "ms": 18183,
+          "snapref": {
+              "enabled": true, "workflow": "snapref.json", "mode": "Character",
+              "multiCharacter": false, "fidelity": 0.85, "strength": 1,
+              "refs": [ { "slot": 1, "charId": "mio", "variant": "home", "from": "variant",
+                          "file": "<sha>.png", "weight": 1 } ]
+          } },
 
         { "id": "v004", "page": "p01", "image": "/media/<slug>/<sha>.png",
           "kind": "edit", "base": "v003",
@@ -364,7 +396,7 @@ text 项可以用它标文字性质（`ui_text`、`calligraphy`）。只标「�
 - `base`：修图出发的那一版，可能是 `render` 也可能是 `edit`（界面上会推荐从渲染版改，连续编辑容易偏移）
 - `overlay` + `marks`：修图时圈过区域才有——画好标记的整页图（存在 `images/`）和标记清单（`[{tool,color}]`）
 - 历史只读。切 `currentByPage` 只影响预览用哪一版，改不动已生成的图
-- `versions/<id>.json` 存着当次完整提示词（渲染是 `promptJson`，修图是 `editPrompt` + 包好的 `prompt`）
+- `versions/<id>.json` 存着当次完整提示词（渲染是 `promptJson`，修图是 `editPrompt` + 包好的 `prompt`）；走人物参考的渲染还会存 `snapref` 快照（用了哪些参考图、模式、强度）
 
 ## 13. journal.jsonl
 
@@ -446,7 +478,7 @@ export const CAMERAS = [
 
 `compile` 拿到 `{ item, page, resolveCharacter }`：
 `resolveCharacter(ref, variant)` 返回**已经合并好基础 + 变种**的角色（`{ name, look, … }`，找不到返回 `null`），
-只有 `character` 那种要把外貌拼进格子的类型才用得上它（「角色信息位置」= `当前 Item`）。
+`character` 把外貌拼进格子时用得上它（「外貌追加到这一格」），`buildSummary` 用它拼 `page.cast` 角色表。
 同文件里的辅助函数只有 `textLayoutOf`（竖排/横排）和 `panelsOf`（数格数）。
 **编号、定位、九宫格一概不计算**——版式由作者写在 `desc` 里。
 
@@ -461,8 +493,8 @@ export const CAMERAS = [
 
 1. **前半段**：填了 `page.summaryCaption` 就整段用它；没填就用自动骨架
    （画风 → 格数 → 文字锁 → `page.scene`；`page.note` 是备注，不进这里）
-2. **后半段**：`<|character_list|>` 角色表，从本页 character 项按 **`ref` + `variant`** 去重自动生成
-   （同一个人同页用了两个变种就占两行，名字各带各的变种标；「角色信息位置」是 `当前 Item` 的格子不进）。
+2. **后半段**：`<|character_list|>` 角色表，从页面 `cast`（本页角色，独立于角色框）按 **`ref` + `variant`** 去重自动生成
+   （同一个人同页用了两个变种就占两行，名字各带各的变种标）。
    手写 `summaryCaption` 时**整段覆盖，连角色表也不追加**
 
 ### 14.6 画布标签

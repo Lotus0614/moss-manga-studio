@@ -21,6 +21,7 @@ export const SIZE_PRESETS = {
 // ---------------------------------------------------------------- 基础工具
 
 import { pageField, itemType, optionsOf, fieldsOf } from '../config/manga.mjs';
+import { normalizeCast } from './characters.mjs';
 
 /** 画风取值校验：以注册的页面字段为准，认不出就退回默认 */
 function isValidStyle(value) {
@@ -171,6 +172,7 @@ export function createPage(patch = {}) {
     note: '',
     summaryMeta: [],
     summaryCaption: '',
+    cast: [],
     items: [],
     ...patch,
   };
@@ -249,6 +251,15 @@ export function normalizePage(raw = {}) {
     }
   }
 
+  // 本页角色：独立于角色框；老页面没有 cast 字段时按旧规则从 character 框迁移
+  const cast = Array.isArray(raw.cast)
+    ? normalizeCast(raw.cast)
+    : normalizeCast(
+        items
+          .filter((it) => it.type === 'character' && it.ref && it.castAt !== 'item')
+          .map((it) => ({ ref: it.ref, variant: it.variant || '' }))
+      );
+
   const page = {
     id: raw.id || uid('pg'),
     index: Number(raw.index) || 1,
@@ -262,6 +273,7 @@ export function normalizePage(raw = {}) {
     note: String(raw.note || ''),
     summaryMeta: Array.isArray(raw.summaryMeta) ? raw.summaryMeta.map(String) : [],
     summaryCaption: String(raw.summaryCaption || ''),
+    cast,
     items,
   };
   return page;

@@ -5,7 +5,7 @@
 
 import { pageSize, toMoss } from './manga-doc.mjs';
 import { itemType, buildSummary } from '../config/manga.mjs';
-import { characterById } from './characters.mjs';
+import { characterById, castOfPage } from './characters.mjs';
 import { validatePage } from './validate.mjs';
 
 export function compilePage(page, project = null) {
@@ -43,29 +43,38 @@ export function compilePage(page, project = null) {
 
   const json = JSON.stringify(doc);
   const warnings = validatePage(page, doc);
-  // 角色/变种对不上只提醒，不拦渲染：角色项自身没有外貌，回退到基础 look 照样能出图
-  for (const item of page.items || []) {
-    if (item.type !== 'character' || !item.ref) continue;
-    const char = characterById(project, item.ref, item.variant);
+  // 本页角色（page.cast）和角色框对不上只提醒，不拦渲染：外貌没有就回退，照样能出图
+  const checked = new Set();
+  const checkCharacter = (ref, variant, target) => {
+    if (!ref) return;
+    const key = `${ref}|${variant || ''}`;
+    if (checked.has(key)) return;
+    checked.add(key);
+    const char = characterById(project, ref, variant);
     if (!char) {
       if (project) {
         warnings.push({
           level: 'warn',
           code: 'character.ref',
-          message: `角色「${item.ref}」不在角色表里，这一格只能靠 desc 自己描述`,
-          target: item.id,
+          message: `角色「${ref}」不在角色表里，只能靠文本自己描述`,
+          target,
         });
       }
-      continue;
+      return;
     }
     if (char.missingVariant) {
       warnings.push({
         level: 'warn',
         code: 'character.variant',
-        message: `角色「${item.ref}」没有变种「${char.missingVariant}」，已回退到基础外貌`,
-        target: item.id,
+        message: `角色「${ref}」没有变种「${char.missingVariant}」，已回退到基础外貌`,
+        target,
       });
     }
+  };
+  castOfPage(page).forEach((entry, index) => checkCharacter(entry.ref, entry.variant, `cast:${index}`));
+  for (const item of page.items || []) {
+    if (item.type !== 'character' || !item.ref) continue;
+    checkCharacter(item.ref, item.variant, item.id);
   }
   return {
     doc,

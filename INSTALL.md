@@ -24,7 +24,7 @@ git clone https://github.com/Lotus0614/moss-manga-studio.git .
 # 或者把压缩包解到当前目录
 ```
 
-拉完目录里应该有：`manga.mjs`、`config/`、`core/`、`scripts/`、`web/`、`references/`、`start.bat`。
+拉完目录里应该有：`manga.mjs`、`config/`、`core/`、`scripts/`、`web/`、`references/`、`examples/`、`start.bat`。
 
 **不要**在此时手动建 `data/`——下一步会生成。
 
@@ -32,17 +32,18 @@ git clone https://github.com/Lotus0614/moss-manga-studio.git .
 
 ```bash
 node manga.mjs init
+# 如果手里已经有好文件，也可以一步导入：node manga.mjs init --workflow ./moss.api.json --snapref ./snapref.api.json
 ```
 
 它会创建：
 
 ```
 config/config.json        ComfyUI 地址、当前工作流、出图参数
-config/workflows/         放工作流 JSON
+config/workflows/         放工作流 JSON（普通生图 + 可选 snapref.json + 可选 edit.json）
 data/                     存档（projects/ images/ state.json）
 ```
 
-`config/manga.mjs` 是方言文件（词表、类型、句式），随代码一起下来，不用生成；已存在的 `config.json` 不会被覆盖。
+`config/manga.mjs` 是方言文件（词表、类型、句式），随代码一起下来，不用生成；已存在的 `config.json` 不会被覆盖。工作流 JSON 在下面第 5 步拿到后再 `workflow save`。
 
 ## 4. 配 ComfyUI
 
@@ -76,6 +77,24 @@ node manga.mjs doctor          # 应该显示 ComfyUI 可连
 node manga.mjs workflow save ./moss.api.json
 node manga.mjs workflow check
 ```
+
+### 人物参考工作流（SnapRef，可选，推荐）
+
+人物参考要解决「同一个人跨页一致」，需要 ComfyUI 额外装：
+
+- SnapRef 节点：`SnapRefMoss`（`custom_nodes.snapref_moss`）
+- 适配器：`models/snapref_moss/snapref_moss_v4.safetensors`
+- 安装说明：https://hf-mirror.com/0ppxnhximxr/SnapRef-Moss-v4
+
+项目自带一份示例 API 工作流 `examples/workflows/snapref-moss.api.json`（基于仓库默认 MOSS 节点，模型 / LoRA 路径按用户自己的 ComfyUI 改）。它是**单独一份文件**，不跟普通生图工作流合并：
+
+```bash
+node manga.mjs workflow save examples/workflows/snapref-moss.api.json --name snapref.json --as snapref
+node manga.mjs workflow check --name snapref.json
+node manga.mjs doctor          # 「人物参考：snapref.json ✓」；没装节点 / 适配器会提示上面的安装链接
+```
+
+没装 SnapRef 可以跳过这一节：普通文生图照常工作；只有项目里开启了人物参考、页面上有可用角色参考图并且要渲染时，才会提示安装。也可以把 `--snapref <文件>` 传给 `manga init` 一起导入。
 
 ### 修图工作流（可选）
 

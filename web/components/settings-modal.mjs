@@ -2,12 +2,14 @@
 // 代码不认识 steps/cfg/lora 这些名字——工作流里有什么占位符，就渲染什么输入框。
 
 import { html, api, apiPut, useState, useEffect, toast } from '../lib.mjs';
+import { isSnaprefAutoParam } from '../../core/references.mjs';
 
 /** 这几个永远由代码填，不进表单 */
 const AUTO = ['prompt', 'width', 'height', 'seed', 'image'];
 
 /** 修图工作流只认这三个占位符：参考图 + 指令 + 种子（种子写死会让连续修图发糊） */
 const EDIT_NEEDS = ['prompt', 'image', 'seed'];
+const SNAPREF_NEEDS = ['prompt', 'width', 'height', 'enable_snapref', 'reference_1'];
 
 export default function SettingsModal({ open, config, onClose, onSaved }) {
   const [form, setForm] = useState(null);
@@ -16,6 +18,7 @@ export default function SettingsModal({ open, config, onClose, onSaved }) {
   const [workflows, setWorkflows] = useState([]);
   const [wf, setWf] = useState({ raw: '', params: [], ok: false, missing: [] });
   const [wfEdit, setWfEdit] = useState({ params: [], missing: [] });
+  const [wfSnapref, setWfSnapref] = useState({ params: [], missing: [] });
 
   useEffect(() => {
     if (!open || !config) return;
@@ -69,6 +72,22 @@ export default function SettingsModal({ open, config, onClose, onSaved }) {
       .catch(() => setWfEdit({ params: [], missing: EDIT_NEEDS, error: '读不到这个工作流' }));
   }, [open, form?.edit?.name]);
 
+  // 人物参考（SnapRef）工作流：可选；配了就检查自动占位符
+  useEffect(() => {
+    if (!open) return;
+    const name = form?.snapref?.name;
+    if (!name) {
+      setWfSnapref({ params: [], missing: [] });
+      return;
+    }
+    api(`/api/workflows/${encodeURIComponent(name)}`)
+      .then((data) => {
+        const names = new Set((data.params || []).map((p) => p.name));
+        setWfSnapref({ params: data.params || [], missing: SNAPREF_NEEDS.filter((key) => !names.has(key)) });
+      })
+      .catch(() => setWfSnapref({ params: [], missing: ['读不到这个工作流'] }));
+  }, [open, form?.snapref?.name]);
+
   if (!open || !form) return null;
 
   const patchComfy = (patch) => setForm({ ...form, comfy: { ...form.comfy, ...patch } });
@@ -80,8 +99,15 @@ export default function SettingsModal({ open, config, onClose, onSaved }) {
       return next;
     });
 
-  const editable = (wf.params || []).filter((p) => !AUTO.includes(p.name));
-  const autoParams = (wf.params || []).filter((p) => AUTO.includes(p.name));
+  const seenParam = new Set();
+  const allParams = [];
+  for (const p of [...(wf.params || []), ...(wfSnapref.params || [])]) {
+    if (seenParam.has(p.name)) continue;
+    seenParam.add(p.name);
+    allParams.push(p);
+  }
+  const editable = allParams.filter((p) => !AUTO.includes(p.name) && !isSnaprefAutoParam(p.name));
+  const autoParams = allParams.filter((p) => AUTO.includes(p.name) || isSnaprefAutoParam(p.name));
   const valueOf = (p) => (form.params && form.params[p.name] !== undefined ? form.params[p.name] : '');
 
   async function testComfy() {
@@ -103,6 +129,7 @@ export default function SettingsModal({ open, config, onClose, onSaved }) {
       const saved = await apiPut('/api/config', {
         comfy: form.comfy,
         workflow: form.workflow,
+        snapref: form.snapref || { name: '' },
         edit: form.edit,
         params: form.params || {},
       });
@@ -194,6 +221,36 @@ export default function SettingsModal({ open, config, onClose, onSaved }) {
                 <button class="btn" disabled=${busy === 'wf'} onClick=${saveWorkflow}>${busy === 'wf' ? '保存中…' : '保存工作流'}</button>
               </div>
             </details>
+          </div>
+        </section>
+
+        <section class="panel-box">
+          <header>
+            人物参考工作流（SnapRef，可选，推荐）
+            ${form.snapref?.name ? html`<span class="tag">${form.snapref.name}</span>` : html`<span class="tag">未配置</span>`}
+          </header>
+          <div class="body">
+            <div class="row">
+              <select
+                class="select grow"
+                value=${form.snapref?.name || ''}
+                onChange=${(e) => setForm({ ...form, snapref: { ...(form.snapref || {}), name: e.currentTarget.value } })}
+              >
+                <option value="">（不使用人物参考）</option>
+                ${workflows.map((w) => html`<option value=${w.name}>${w.name}${w.ok ? '' : '（缺占位符）'}</option>`)}
+              </select>
+            </div>
+            ${wfSnapref.missing?.length
+              ? html`<div class="status bad">缺占位符：${wfSnapref.missing.join('、')}</div>`
+              : null}
+            <div class="row wrap">
+              ${(wfSnapref.params || []).map((p) => html`<span class="chip ghost">{{${p.name}}}</span>`)}
+            </div>
+            <div class="hint">
+              单独一份 SnapRef 生图工作流，不跟普通工作流合并。页面有角色参考图时自动切过去；没参考图时仍用普通工作流。
+              需要 ComfyUI 有 SnapRefMoss 节点和 snapref_moss_v4 适配器：
+              <a href="https://hf-mirror.com/0ppxnhximxr/SnapRef-Moss-v4" target="_blank" rel="noreferrer">SnapRef-Moss-v4 安装说明</a>。
+            </div>
           </div>
         </section>
 

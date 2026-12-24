@@ -1,29 +1,45 @@
-// 渲染一页：编译 → 填工作流 → 提交 ComfyUI → 取图 → 存版本。
+// 渲染一页：编译 → 选工作流（普通 / SnapRef）→ 填工作流 → 上传参考图 → 提交 ComfyUI → 取图 → 存版本。
 
 import { compilePage } from '../../core/compile.mjs';
 import { blocking } from '../../core/validate.mjs';
+import { planPageReferences, SNAPREF_INSTALL_URL } from '../../core/references.mjs';
+import { collectDefaults } from '../../core/placeholders.mjs';
 import { comfyFromSettings } from './comfy.mjs';
 import { readWorkflow, buildValues, fillWorkflow, checkWorkflow } from './workflow.mjs';
-import { saveImage, addVersion } from './archive.mjs';
+import { saveImage, addVersion, imageBytes } from './archive.mjs';
 
 export async function prepareRender({ dir, configDir = dir, project, page, config, opts = {} }) {
   const compiled = compilePage(page, project);
   const errors = blocking(compiled.warnings);
   if (errors.length) return { ok: false, error: `这一页还有错误：${errors[0].message}`, warnings: compiled.warnings };
 
+  const refPlan = planPageReferences({ page, project, opts });
+  const warnings = [...compiled.warnings, ...refPlan.warnings];
+
   if (!config.workflow?.name) {
     return {
       ok: false,
       error: '还没有工作流：把你的 ComfyUI「导出 (API)」JSON 发我，改好占位符后用 `manga workflow save` 存进去',
-      warnings: compiled.warnings,
+      warnings,
     };
   }
 
+  let workflowName = config.workflow.name;
+  const configuredSnapref = String(config.snapref?.name || '').trim();
+  if (refPlan.enabled && configuredSnapref) workflowName = configuredSnapref;
+
   let workflow;
   try {
-    workflow = await readWorkflow(configDir, config.workflow.name);
+    workflow = await readWorkflow(configDir, workflowName);
   } catch (err) {
-    return { ok: false, error: err.message, warnings: compiled.warnings };
+    if (refPlan.enabled && configuredSnapref && workflowName === configuredSnapref) {
+      return {
+        ok: false,
+        error: `本页有角色参考图，但 SnapRef 工作流 ${configuredSnapref} 读取失败：${err.message}（安装说明：${SNAPREF_INSTALL_URL}）`,
+        warnings,
+      };
+    }
+    return { ok: false, error: err.message, warnings };
   }
 
   // 修图工作流（带 {{image}}）喂不进生图：它没有 {{width}}/{{height}}，误配了要说清楚
@@ -32,23 +48,86 @@ export async function prepareRender({ dir, configDir = dir, project, page, confi
     return {
       ok: false,
       error: `工作流 ${workflow.name} 是修图工作流（含 {{image}}），不能拿来生图；修图用 \`manga edit\``,
-      warnings: compiled.warnings,
+      warnings,
     };
+  }
+
+  // 有参考图时必须走 SnapRef 工作流：
+  //   1) 配了 config.snapref.name → 用这份单独的工作流
+  //   2) 没配但普通工作流本身带 SnapRef 占位符 → 也允许
+  //   3) 都没有 → 提示安装（--no-ref 可以临时关参考图回退普通工作流）
+  let snaprefMode = false;
+  if (refPlan.enabled) {
+    if (!meta.snapref) {
+      if (configuredSnapref && workflow.name === configuredSnapref) {
+        return {
+          ok: false,
+          error: `SnapRef 工作流 ${workflow.name} 没有 SnapRef 占位符（{{enable_snapref}} / {{reference_1}}）；用 \`manga workflow check --name ${workflow.name}\` 检查`,
+          warnings,
+        };
+      }
+      return {
+        ok: false,
+        error:
+          `本页有角色参考图，但还没有配置 SnapRef 工作流。请导入 SnapRef 工作流并运行 ` +
+          '`manga workflow save <snapref.json> --name snapref.json --as snapref`；' +
+          `安装说明：${SNAPREF_INSTALL_URL}（也可以 \`manga render --no-ref\` 临时关闭参考图）`,
+        warnings,
+      };
+    }
+    if (!meta.ok) {
+      return {
+        ok: false,
+        error: `SnapRef 工作流 ${workflow.name} 缺占位符：${meta.missing.map((m) => `{{${m}}}`).join('、')}；用 \`manga workflow check --name ${workflow.name}\` 检查`,
+        warnings,
+      };
+    }
+    snaprefMode = true;
   }
 
   // 取值：自动项覆盖一切；用户参数 项目 > 全局
   const auto = buildValues({ page, opts });
   auto.prompt = compiled.json;
+  if (snaprefMode) Object.assign(auto, refPlan.values);
   const values = { ...(config.params || {}), ...(project?.params || {}), ...auto };
 
   let graph;
   try {
     graph = fillWorkflow(workflow.raw, values);
   } catch (err) {
-    return { ok: false, error: err.message, warnings: compiled.warnings };
+    return { ok: false, error: err.message, warnings };
   }
 
-  return { ok: true, graph, values, workflow: workflow.name, compiled, warnings: compiled.warnings };
+  const defaults = collectDefaults(workflow.raw);
+  const effective = { ...defaults, ...(config.params || {}), ...(project?.params || {}), ...auto };
+  const snapref = snaprefMode
+    ? {
+        enabled: true,
+        workflow: workflow.name,
+        mode: String(effective.mode || 'Character'),
+        multiCharacter: refPlan.multiCharacter,
+        fidelity: effective.fidelity ?? null,
+        strength: effective.strength ?? null,
+        characterStrength: effective.character_strength ?? null,
+        styleStrength: effective.style_strength ?? null,
+        refs: refPlan.snapshot.refs,
+      }
+    : { enabled: false, refs: [] };
+
+  const uploads = snaprefMode
+    ? refPlan.refs.map((ref) => ({ file: ref.file, remote: ref.remote, name: ref.remote.split('/').pop() }))
+    : [];
+
+  return {
+    ok: true,
+    graph,
+    values,
+    workflow: workflow.name,
+    compiled,
+    warnings,
+    snapref,
+    uploads,
+  };
 }
 
 export async function renderPage({ dir, configDir, slug, project, page, config, opts = {}, onProgress }) {
@@ -56,6 +135,12 @@ export async function renderPage({ dir, configDir, slug, project, page, config, 
   if (!prepared.ok) throw Object.assign(new Error(prepared.error), { warnings: prepared.warnings });
 
   const client = comfyFromSettings(config);
+  // 角色参考图：传到 ComfyUI input/moss_ref/，路径和工作流里填的 reference_N 一致
+  for (const upload of prepared.uploads || []) {
+    const buffer = await imageBytes(dir, slug, upload.file);
+    await client.uploadImage(buffer, upload.name, { subfolder: 'moss_ref' });
+  }
+
   const result = await client.run(prepared.graph, {
     timeoutMs: Number(opts.timeoutMs) || config.comfy?.timeoutMs || 180000,
     onProgress: (p) => onProgress?.(p),
@@ -82,10 +167,19 @@ export async function renderPage({ dir, configDir, slug, project, page, config, 
     params: Object.fromEntries(
       Object.entries(prepared.values).filter(([k]) => !['prompt', 'width', 'height'].includes(k))
     ),
+    ...(prepared.snapref?.enabled ? { snapref: prepared.snapref } : {}),
     workflow: prepared.workflow,
     comfyPromptId: result.promptId,
     ms: result.ms,
   });
 
-  return { version, image: stored.url, file: stored.file, seed: prepared.values.seed, ms: result.ms, warnings: prepared.warnings };
+  return {
+    version,
+    image: stored.url,
+    file: stored.file,
+    seed: prepared.values.seed,
+    ms: result.ms,
+    warnings: prepared.warnings,
+    snapref: prepared.snapref,
+  };
 }

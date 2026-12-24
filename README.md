@@ -76,6 +76,7 @@ node manga.mjs stop
 - Node 22 或更高
 - 运行中的 ComfyUI（默认 `http://127.0.0.1:8188`）
 - 一份用「导出 (API)」保存的 MOSS 工作流
+- （可选，推荐）SnapRef 人物参考工作流，用于跨页保持同一角色（见 `INSTALL.md`）
 - （可选）一份图片编辑工作流（Qwen Image Edit 等），用于修图
 
 ## License

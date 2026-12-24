@@ -66,10 +66,11 @@ node manga.mjs serve --port 5123
 - 返回 `预览已启动：…` 或 `预览服务已经在跑：…` → 记下 `http://127.0.0.1:5123`
 - 启动失败（端口被占、报错）→ 换端口 `--port 5124` 再试，仍不行就先修这个，别往下走
 
-**拿到地址之后，一次性把两件事问掉：**
+**拿到地址之后，一次性把要问的问掉：**
 
 > 1. （新项目才问）这个项目想用什么画风：黑白网点 / 彩色 / 线稿？画布用 768×1280 还是别的（16 的倍数）？
-> 2. 怎么开始：**我直接开始构思**，还是**你先在网页里看看、自己排**？
+> 2. （新项目才问）要不要启用**人物参考（SnapRef）**来提高跨页人物一致性？需要的话我会先建角色表、生成参考图，再写页面。
+> 3. 怎么开始：**我直接开始构思**，还是**你先在网页里看看、自己排**？
 
 - 他选「我先看看」→ 跑 `node manga.mjs open` 把浏览器打开，然后**停在这里等他回话**，
   不要自己开始想分镜，也不要偷偷建项目
@@ -87,12 +88,31 @@ node manga.mjs serve --port 5123
 ### 第 2–3 步：建项目和页
 
 ```bash
-node manga.mjs project new --name "项目名" --canvas 768x1280   # 本项目第一次画时
+node manga.mjs project new --name "项目名" --canvas 896x1152 --style color [--refs]   # 本项目第一次画时；启用人物参考加 --refs
+node manga.mjs project set --params '{"lora_data":"<lora:...:0.8>"}'   # 工作流参数（如 LoRA）建项目后在项目设置里覆盖
 node manga.mjs page new --title "第 1 页"
 ```
 
-画风是项目级默认值，建项目时带过去，之后每页仍可单独改。`page new` 默认给**一个占满整页的框**；
+`--style` 就是画风（`defaults.style`：`mono` / `color` / `sketch` / `real` / `3d`），和网页项目设置里的「默认画风」是同一个字段，之后每页仍可单独改。LoRA 等参数属于工作流自己的 `{{占位符}}`，不是项目字段；建项目后在「项目设置 → 模型设置」里填，CLI 用 `project set --params '{"lora_data":"..."}'`（`--config` 同义）覆盖，值写 `null` 清除覆盖、回退全局。`page new` 默认给**一个占满整页的框**；
 要重排就先清掉它，别在它上面叠。
+
+### 第 3.5 步：角色参考图（仅启用人物参考时）
+
+用户在第 0 步选了「启用人物参考」时，**写页面前**先建角色表、生成参考图：
+
+```bash
+node manga.mjs character add --id rin --name "CHARACTER ONE - RIN" --look "永久外貌（发/眼/痣/体型，已知角色 tag 也直接写这里）"
+node manga.mjs character ref generate --id rin          # 基础图：半身 + 三视图，固定裸体
+node manga.mjs character variant set --id rin --variant coat --name "WINTER COAT" --look "服装差分"
+node manga.mjs character ref generate --id rin --variant coat   # 变种人设图；默认参考基础图
+node manga.mjs character ref list
+```
+
+- 参考图按项目默认画风生成；黑白项目会自动把颜色词换成明度词
+- 变种没生成参考图时，页面渲染会**回退角色基础图**
+- 页面用 `cast` 配置本页角色和变种（网页右栏「本页角色」/ `page cast add`），独立于角色框；渲染时按 `cast` 自动带上对应参考图，没有参考图的角色按普通文本出图
+- 需要 SnapRef 工作流；`doctor` 里「人物参考：」显示未配置时，先按提示安装并导入 `snapref.json`（见 `INSTALL.md`）
+- 不想用参考图对比效果时：`node manga.mjs render --page 1 --no-ref`
 
 ### 第 4 步：写页面 JSON
 
@@ -103,6 +123,8 @@ node manga.mjs page new --title "第 1 页"
 - **成人向页面** → 再读 `R18-MANGA.md`
 - 每个格子都写**中文 `note`**（一句话说明这格在干什么）。它不进提示词，只给人看，
   写法和理由见 `TECHNIQUES.md`「中文备注」
+- **本页角色**：在页面 `cast` 里配置，和角色框无关。CLI 用
+  `node manga.mjs page cast add --page 1 --ref rin [--variant coat]`，或在网页右栏「本页角色」勾选角色 / 变种（另见 `FORMAT.md`）
 
 ### 第 5 步：校验
 
@@ -162,7 +184,10 @@ node manga.mjs project list
 node manga.mjs page list
 node manga.mjs page show --page 1 --summary          # 紧凑大纲，给 AI 看用这个
 node manga.mjs compile --page 1                      # 只编译，不出图
-node manga.mjs render --page 1 [--seed 42]
+node manga.mjs character ref generate --id rin [--variant coat]
+node manga.mjs character ref set --id rin [--variant coat] --file ./ref.png
+node manga.mjs character ref list
+node manga.mjs render --page 1 [--seed 42] [--no-ref]
 node manga.mjs edit --page 1 --prompt "…"            # 修图
 node manga.mjs page set --page 1 --file patch.json   # 只改一条
 node manga.mjs serve [--port 5123]                   # 幂等：在跑就只回报地址

@@ -85,7 +85,7 @@ export async function saveProject(dir, project) {
   return project;
 }
 
-export async function createProject(dir, { name, size = 'page', canvas, defaults } = {}) {
+export async function createProject(dir, { name, size = 'page', canvas, defaults, useRefs = false, params } = {}) {
   const base = slugify(name);
   let slug = base;
   let n = 2;
@@ -97,9 +97,11 @@ export async function createProject(dir, { name, size = 'page', canvas, defaults
     size,
     canvas: Array.isArray(canvas) ? canvas : [768, 1280],
     defaults: defaults || { style: 'mono', vertical: true },
+    useRefs: Boolean(useRefs),
     characters: [],
     pages: [],
     createdAt: now(),
+    ...(params && Object.keys(params).length ? { params: { ...params } } : {}),
   };
   await saveProject(dir, project);
   await mkdir(imagesDir(dir, slug), { recursive: true });
@@ -313,6 +315,7 @@ export async function addVersion(dir, slug, version) {
       overlay: version.overlay,
       marks: version.marks,
       seed: version.seed,
+      ...(version.snapref ? { snapref: version.snapref } : {}),
     });
   }
   return item;

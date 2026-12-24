@@ -54,10 +54,10 @@ export async function readWorkflow(configDir, name) {
   return { name: safe, raw: await readFile(file, 'utf8'), file };
 }
 
-/** 校验：生图要 prompt/width/height，修图（带 {{image}} 的）要 prompt/image/seed */
+/** 校验：生图要 prompt/width/height；SnapRef 生图还要 enable_snapref/reference_1；修图（带 {{image}} 的）要 prompt/image/seed */
 export function checkWorkflow(raw) {
   const desc = describeWorkflow(stripBom(String(raw)));
-  if (!desc.ok) return { ok: false, kind: '', error: desc.error, nodeCount: 0, params: [], missing: [], warnings: [] };
+  if (!desc.ok) return { ok: false, kind: '', snapref: false, error: desc.error, nodeCount: 0, params: [], missing: [], warnings: [] };
 
   const names = new Set(desc.params.map((p) => p.name));
 
@@ -69,17 +69,28 @@ export function checkWorkflow(raw) {
     if (missing.includes('seed')) {
       warnings.push('没有 {{seed}}：种子写死，连续修图会复用同一颗种子，输出明显发糊');
     }
-    return { ok: missing.length === 0, kind: 'edit', error: '', nodeCount: desc.nodeCount, params: desc.params, missing, warnings };
+    return { ok: missing.length === 0, kind: 'edit', snapref: false, error: '', nodeCount: desc.nodeCount, params: desc.params, missing, warnings };
   }
 
-  const missing = ['prompt', 'width', 'height'].filter((key) => !names.has(key));
+  // SnapRef 工作流：出现 SnapRefMoss 节点或自动占位符即识别。
+  // 单独一份文件，普通生图用 workflow.name，带参考图时用 snapref.name。
+  const snapref =
+    names.has('enable_snapref') ||
+    [...names].some((name) => /^reference_\d+$/.test(name)) ||
+    /SnapRefMoss/.test(String(raw));
+  const required = snapref
+    ? ['prompt', 'width', 'height', 'enable_snapref', 'reference_1']
+    : ['prompt', 'width', 'height'];
+  const missing = required.filter((key) => !names.has(key));
   const warnings = [];
   if (missing.includes('prompt')) warnings.push('没有 {{prompt}}：生成的图不会带分格布局');
   if (missing.includes('width')) warnings.push('没有 {{width}}：宽度写死，改不了画布');
   if (missing.includes('height')) warnings.push('没有 {{height}}：高度写死，改不了画布');
+  if (snapref && missing.includes('enable_snapref')) warnings.push('没有 {{enable_snapref}}：无法自动开关人物参考');
+  if (snapref && missing.includes('reference_1')) warnings.push('没有 {{reference_1}}：角色参考图无法自动注入');
   if (!names.has('seed')) warnings.push('没有 {{seed}}：没法记录 seed');
 
-  return { ok: missing.length === 0, kind: 'render', error: '', nodeCount: desc.nodeCount, params: desc.params, missing, warnings };
+  return { ok: missing.length === 0, kind: 'render', snapref, error: '', nodeCount: desc.nodeCount, params: desc.params, missing, warnings };
 }
 
 /** 保存工作流，并把占位符里的默认值抄一份出来（调用方写进 config.params） */

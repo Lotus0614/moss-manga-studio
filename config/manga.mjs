@@ -148,6 +148,115 @@ export const STYLES = [
 ];
 
 /**
+ * 角色参考人设图（半身 + 三视图）的版式与提示词模板。
+ * 按项目默认画风（STYLES）生成；黑白 / 线稿会把颜色词换成明度词，避免出彩色。
+ */
+export const REFERENCE_SHEET = {
+    size: [1536, 1024],
+    intro:
+        'Character reference sheet on a plain white background. Four separate drawings of the same character arranged side by side with clear space between them: one large front-facing upper-body portrait on the left, and three full-body turnaround views (front view, side view, back view) on the right. No panel borders, no frames, no text, no labels, no watermark. Neutral standing pose, arms slightly away from the body, calm neutral expression, consistent hair, face and body proportions across all four drawings.',
+    identityLead: 'The character is {identity}.',
+    body: {
+        nude: 'completely nude, bare skin from the neck down, non-sexual neutral pose, no clothes, no accessories (ignore any clothing mentioned in the character description)',
+    },
+    views: [
+        {
+            key: 'half',
+            bbox: [40, 60, 620, 980],
+            caption:
+                'Large front-facing upper-body portrait from the head to the hips of the same character, {subject}, calm neutral expression, shoulders and collarbone visible.',
+        },
+        {
+            key: 'front',
+            bbox: [640, 100, 920, 960],
+            caption:
+                'Full-body front view of the same character standing straight, facing the viewer, arms slightly away from the sides, legs together, full figure from head to feet, {subject}.',
+        },
+        {
+            key: 'side',
+            bbox: [940, 100, 1220, 960],
+            caption:
+                'Full-body side profile view of the same character standing straight, facing left, arms at the sides, full figure from head to feet, {subject}.',
+        },
+        {
+            key: 'back',
+            bbox: [1240, 100, 1500, 960],
+            caption:
+                'Full-body back view of the same character standing straight, arms at the sides, full figure from head to feet, {subject}.',
+        },
+    ],
+    styleCaptions: {
+        mono: 'STRICTLY MONOCHROME MANGA CHARACTER REFERENCE SHEET, black ink lineart on bare white paper, grey screentone dot patterns only, ZERO COLOUR: no colour wash, no colour glow, no skin colour, no coloured highlights.',
+        color: 'FULL COLOUR ANIME CHARACTER REFERENCE SHEET, clean ink lineart with soft digital colouring, plain white background.',
+        sketch: 'MONOCHROME MANGA CHARACTER REFERENCE SHEET, black ink lineart only on bare white paper, no tone, no colour.',
+        real: 'PHOTOREALISTIC LIVE-ACTION CHARACTER REFERENCE SHEET, a real person photographed on a plain white studio background with natural skin and real fabric, soft even studio lighting, sharp focus, consistent appearance across all four photos.',
+        '3d': 'STYLIZED 3D CHARACTER REFERENCE SHEET, rendered in a modern 3D engine with physically based materials and soft studio lighting, plain white background.',
+    },
+    styleMeta: {
+        mono: 'monochrome manga',
+        color: 'full color anime illustration',
+        sketch: 'monochrome lineart',
+        real: 'photorealistic',
+        '3d': 'stylized 3d render',
+    },
+    /** 黑白 / 线稿把颜色词换成明度词（最长的短语优先匹配） */
+    monoColorWords: {
+        'dark green': 'dark',
+        'light green': 'light',
+        'dark brown': 'dark',
+        'light brown': 'medium-dark',
+        'dark blue': 'dark',
+        'light blue': 'light',
+        'dark grey': 'dark',
+        'light grey': 'light',
+        'dark gray': 'dark',
+        'light gray': 'light',
+        amber: 'light',
+        golden: 'light',
+        gold: 'light',
+        silver: 'pale',
+        blonde: 'pale',
+        blond: 'pale',
+        cream: 'pale',
+        ivory: 'pale',
+        beige: 'pale',
+        peach: 'pale',
+        pink: 'pale',
+        lavender: 'pale',
+        lilac: 'pale',
+        tan: 'medium-dark',
+        brown: 'dark',
+        green: 'dark',
+        blue: 'dark',
+        navy: 'dark',
+        purple: 'dark',
+        violet: 'dark',
+        indigo: 'dark',
+        red: 'dark',
+        crimson: 'dark',
+        scarlet: 'dark',
+        maroon: 'dark',
+        burgundy: 'dark',
+        orange: 'medium-dark',
+        yellow: 'light',
+        teal: 'dark',
+        turquoise: 'medium-dark',
+        cyan: 'light',
+        emerald: 'dark',
+        olive: 'dark',
+        aqua: 'light',
+        azure: 'light',
+        magenta: 'dark',
+        fuchsia: 'dark',
+        copper: 'dark',
+        bronze: 'dark',
+        brass: 'dark',
+        charcoal: 'dark',
+        rose: 'dark',
+    },
+};
+
+/**
  * 文字载体。尾巴方向不再由字段指定：气泡形态只由 kind 决定，
  * 位置和说话人写进 desc（例：in the TOP LEFT of PANEL ONE, SPOKEN BY CHARACTER ONE - SHION）。
  */
@@ -216,17 +325,18 @@ export const MOSS_LABELS = [
 
 // ---------------------------------------------------------------- 角色
 // 角色格只认「这是谁」（ref）、可选「哪个变种」（variant）和「这一格画什么」（desc，作者写全）。
-// 外貌存在项目的角色表里，只用来拼 summary 末尾的角色表；
+// 外貌存在项目的角色表里，用来拼 summary 末尾的角色表；
+// 本页角色由 page.cast 单独配置（不受角色框绑定），summary 只读 cast；
 // 「基础外貌 + 变种外貌」的合并在 core 里做完再送进来，这里只读合并后的 look。
 // 这个文件不知道项目/存档长什么样，通过 resolveCharacter 回调取。
 
 /** summary 角色表里的一行：名字 + 外貌（基础 + 变种，由 core 合并好再给过来） */
-function castLine(item, resolveCharacter) {
+function castLine(entry, resolveCharacter) {
     const char = resolveCharacter
-        ? resolveCharacter(item.ref, item.variant)
+        ? resolveCharacter(entry.ref, entry.variant)
         : null;
     return {
-        name: char?.name || item.ref || 'character',
+        name: char?.name || entry.ref || 'character',
         text: String(char?.look || '').trim(),
     };
 }
@@ -470,6 +580,7 @@ export const TYPES = [
                 type: 'enum',
                 label: '变种（服装 / 裸体 / 年龄阶段，选项来自角色表）',
                 canvas: true,
+                // 角色框里的变种只影响这一格的画面描述；本页角色表由右栏「本页角色」单独配置
                 options: ({ item, characters }) => {
                     const owner = (characters || []).find(
                         (char) => char.id === item?.ref,
@@ -501,14 +612,14 @@ export const TYPES = [
             {
                 key: 'castAt',
                 type: 'enum',
-                label: '角色信息位置',
+                label: '外貌追加到这一格',
                 options: [
-                    { value: 'summary', label: 'Summary' },
-                    { value: 'item', label: '当前 Item' },
-                    { value: 'both', label: '两者都加' },
+                    { value: 'summary', label: '不追加' },
+                    { value: 'item', label: '追加到这一格' },
+                    { value: 'both', label: '追加到这一格（兼容）' },
                 ],
                 default: 'summary',
-                hint: 'Summary：外貌写进本页角色表，几格共用一份。当前 Item：外貌直接拼进这一格的描述，不占角色表。两者都加：两边都写一份。',
+                hint: '本页角色表由右栏「本页角色」单独配置，和角色框无关。',
             },
             ...BASE_FIELDS,
         ],
@@ -629,18 +740,25 @@ export function buildSummary({ page, items, resolveCharacter }) {
 
     if (page.scene) parts.push(page.scene);
 
-    // 角色表：本页出现的角色，外貌只在这里写一次（手写 summary 时不追加）
+    // 角色表：本页角色由 page.cast 单独配置，外貌只在这里写一次（手写 summary 时不追加）
     // 去重键带变种：同一个人同页用两个变种（18 岁 + 15 岁）时要占两行，名字也不同
+    // 老页面没有 cast 字段时从 character 框推导（兼容旧数据）
+    const castEntries = Array.isArray(page.cast)
+        ? page.cast
+        : (page.items || []).filter(
+              (item) =>
+                  item.type === 'character' &&
+                  item.ref &&
+                  item.castAt !== 'item',
+          );
     const cast = [];
     const seen = new Set();
-    for (const item of page.items || []) {
-        if (item.type !== 'character' || !item.ref) continue;
-        // castAt = item：外貌只拼在这一格里，不占本页角色表的一行（both 两边都要）
-        if (item.castAt === 'item') continue;
-        const key = `${item.ref}|${item.variant || ''}`;
+    for (const entry of castEntries) {
+        if (!entry?.ref) continue;
+        const key = `${entry.ref}|${entry.variant || ''}`;
         if (seen.has(key)) continue;
         seen.add(key);
-        cast.push(castLine(item, resolveCharacter));
+        cast.push(castLine(entry, resolveCharacter));
     }
     const castBlock = cast.length
         ? `<|character_list|>\nCHARACTERS IN THIS PAGE (each one appears only inside its own box):\n${cast

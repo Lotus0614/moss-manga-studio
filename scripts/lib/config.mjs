@@ -1,7 +1,7 @@
 // 全局配置：ComfyUI 地址、当前工作流、页面级默认值、任意工作流参数。
 //
-// 位置固定（默认 ~/.moss-manga，MOSS_CONFIG 可覆盖），工作流也在配置根下。
-// 存档（项目/图片/state/journal）是另一棵树，默认 <配置根>/archive。
+// 位置固定（默认 <仓库>/config，MOSS_CONFIG 可覆盖），工作流也在配置根下。
+// 存档（项目/图片/state/journal）是另一棵树，默认 <仓库>/data。
 
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,8 +29,9 @@ export function defaultConfig() {
     version: 4,
     archive: '',
     comfy: { url: 'http://127.0.0.1:8188', timeoutMs: 180000 },
-    // 两份工作流：workflow 生图，edit 修图（图生图）；互不影响，都没配也能跑另一边
+    // 工作流：workflow 普通生图，snapref 可选人物参考生图，edit 修图（图生图）；互不影响
     workflow: { name: '' },
+    snapref: { name: '' },
     edit: { name: '' },
     // 页面级默认值：新建项目/页面时继承
     defaults: { canvas: [768, 1280], style: 'mono', vertical: true },
@@ -90,6 +91,7 @@ export async function readConfig(configDir) {
     params,
     comfy: { ...base.comfy, ...(saved.comfy || {}) },
     workflow: { ...base.workflow, ...(saved.workflow || {}) },
+    snapref: { ...base.snapref, ...(saved.snapref || {}) },
     edit: { ...base.edit, ...(saved.edit || {}) },
   };
 }
@@ -103,6 +105,7 @@ export async function writeConfig(configDir, patch = {}) {
     params: { ...current.params, ...(patch.params || {}) },
     comfy: { ...current.comfy, ...(patch.comfy || {}) },
     workflow: { ...current.workflow, ...(patch.workflow || {}) },
+    snapref: { ...current.snapref, ...(patch.snapref || {}) },
     edit: { ...current.edit, ...(patch.edit || {}) },
   };
   await writeJson(configPath(configDir), next);

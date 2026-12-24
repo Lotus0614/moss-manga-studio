@@ -616,6 +616,134 @@ a { color: inherit; }
 .cast-variant:hover { border-color: var(--faint); }
 .cast-block .textarea, .cast-block .input { background: var(--surface); }
 
+/* 外貌 textarea 与参考图同排 */
+.cast-row { display: flex; align-items: stretch; gap: 10px; }
+.cast-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.cast-main .textarea { flex: 1; }
+.cast-ref-col { flex: none; display: flex; flex-direction: column; gap: 6px; }
+
+/* 参考图：缩略图可点击放大 */
+.ref-area { display: flex; align-items: flex-start; gap: 10px; }
+.ref-thumb {
+  flex: none;
+  width: 132px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--page);
+  overflow: hidden;
+  cursor: zoom-in;
+  display: block;
+}
+.ref-thumb img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.15s ease;
+}
+.ref-thumb:hover img { transform: scale(1.03); }
+.ref-empty {
+  flex: none;
+  width: 132px;
+  aspect-ratio: 3 / 2;
+  border: 1px dashed var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  display: grid;
+  place-items: center;
+}
+.ref-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.ref-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(0, 0, 0, 0.82);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  cursor: zoom-out;
+}
+.ref-lightbox img {
+  max-width: 92vw;
+  max-height: 92vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 6px;
+  background: var(--page);
+  box-shadow: var(--shadow-pop);
+  cursor: default;
+}
+
+/* 右栏「本页角色」 */
+.cast-pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.cast-pick.on {
+  border-color: color-mix(in srgb, var(--brand) 45%, var(--line));
+  background: color-mix(in srgb, var(--brand-soft) 34%, var(--surface));
+}
+.cast-pick-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
+.cast-pick-variant {
+  width: auto;
+  max-width: 112px;
+  padding: 2px 6px;
+  font-size: 11px;
+  height: auto;
+}
+.cast-ref-hover {
+  position: fixed;
+  z-index: 130;
+  width: 224px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+}
+.cast-ref-hover img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  display: block;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.cast-ref-empty {
+  aspect-ratio: 3 / 2;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11px;
+}
+
 /* 画布视口：画布本身滚动，浮层挂在这一层上，不会被工具栏高度影响 */
 .stage-wrap {
   position: relative;

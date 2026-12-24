@@ -35,6 +35,7 @@ import {
 import { listWorkflows, readWorkflow, saveWorkflow, checkWorkflow } from './scripts/lib/workflow.mjs';
 import { renderPage } from './scripts/lib/render.mjs';
 import { editPage, sourceVersion } from './scripts/lib/edit.mjs';
+import { generateReferenceSheet, attachReferenceUpload } from './scripts/lib/refsheet.mjs';
 import { createTasks } from './scripts/lib/tasks.mjs';
 import { compilePage } from './core/compile.mjs';
 import { normalizeCharacters } from './core/characters.mjs';
@@ -505,11 +506,18 @@ async function route(req, res, url) {
     if (method === 'POST') {
       const payload = await body(req);
       const cfg = await readConfig(CONFIG_DIR);
+      const defaults = {
+        style: cfg.defaults.style,
+        vertical: cfg.defaults.vertical,
+        ...(payload.defaults && typeof payload.defaults === 'object' ? payload.defaults : {}),
+      };
+      if (payload.style) defaults.style = String(payload.style);
       const project = await createProject(ARCHIVE, {
         name: payload.name,
         size: payload.size,
         canvas: payload.canvas || cfg.defaults.canvas,
-        defaults: { style: cfg.defaults.style, vertical: cfg.defaults.vertical },
+        defaults,
+        useRefs: Boolean(payload.useRefs),
       });
       if (payload.withSamplePage) {
         await createPage(ARCHIVE, project.slug, {});
@@ -533,6 +541,7 @@ async function route(req, res, url) {
         if (payload.defaults) project.defaults = { ...(project.defaults || {}), ...payload.defaults };
         if (payload.generation) project.generation = { ...(project.generation || {}), ...payload.generation };
         if (Array.isArray(payload.canvas)) project.canvas = payload.canvas;
+        if (typeof payload.useRefs === 'boolean') project.useRefs = payload.useRefs;
         if (payload.params) project.params = { ...(project.params || {}), ...payload.params };
         if (Array.isArray(payload.characters)) project.characters = normalizeCharacters(payload.characters);
         await saveProject(ARCHIVE, project);
@@ -567,6 +576,64 @@ async function route(req, res, url) {
       const payload = await body(req);
       const store = await setCurrentVersion(ARCHIVE, slug, String(payload.pageId || ''), String(payload.id || ''));
       return json(res, 200, store);
+    }
+
+    if (rest === 'refs/generate' && method === 'POST') {
+      const payload = await body(req);
+      const config = await readConfig(CONFIG_DIR);
+      try {
+        const result = await generateReferenceSheet({
+          dir: ARCHIVE,
+          configDir: CONFIG_DIR,
+          slug,
+          project,
+          characterId: payload.characterId,
+          variantId: payload.variantId || '',
+          opts: { config, seed: payload.seed },
+        });
+        return json(res, 200, {
+          ok: true,
+          image: result.image,
+          url: result.url,
+          file: result.file,
+          seed: result.seed,
+          workflow: result.workflow,
+          derived: result.derived,
+          ms: result.ms,
+          ref: result.ref,
+          project: result.project,
+        });
+      } catch (err) {
+        return fail(res, err.status || 400, err.message);
+      }
+    }
+
+    if (rest === 'refs/upload' && method === 'POST') {
+      const payload = await body(req, 32 * 1024 * 1024);
+      const upload = decodeDataUrl(payload.data || payload.image);
+      if (!upload) return fail(res, 400, '参考图格式不对：要 data:image/png|jpeg|webp;base64,…');
+      try {
+        const result = await attachReferenceUpload({
+          dir: ARCHIVE,
+          slug,
+          project,
+          characterId: payload.characterId,
+          variantId: payload.variantId || '',
+          buffer: upload.buffer,
+          ext: upload.ext,
+          note: payload.note,
+        });
+        return json(res, 200, {
+          ok: true,
+          image: result.image,
+          url: result.url,
+          file: result.file,
+          ref: result.ref,
+          project: result.project,
+        });
+      } catch (err) {
+        return fail(res, err.status || 400, err.message);
+      }
     }
 
     const pageMatch = rest.match(/^pages\/([^/]+)(?:\/(compile|render|edit))?$/);

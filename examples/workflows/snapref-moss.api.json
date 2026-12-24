@@ -1,0 +1,272 @@
+{
+  "4": {
+    "inputs": {
+      "text": [
+        "172",
+        0
+      ],
+      "clip": [
+        "171",
+        1
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "moss-image Positive"
+    }
+  },
+  "5": {
+    "inputs": {
+      "text": "<|texture_and_style_neg|>photorealistic, real human, 3d render, cgi, photograph, realistic background, highly detailed background, rendered architecture, photographic depth of field, bokeh, naturalistic room detail, camera flash, microscopic pores, vector art, plastic skin, airbrushed gradient, glossy digital painting, gibberish text, misspelled text, english text<|/texture_and_style_neg|>\n<|universal_anatomy_neg|>blurry, lowres, censored, mosaic censoring, bar censor, ugly face, distorted face, worst quality, bad anatomy, fused bodies, fused legs, extra limbs, extra arms, extra legs, extra hands, three hands, extra fingers, mutated hands, fused fingers, six fingers, floating hand, watermark, signature<|/universal_anatomy_neg|>",
+      "clip": [
+        "171",
+        1
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "moss-image Negative"
+    }
+  },
+  "6": {
+    "inputs": {
+      "width": "{{width}}",
+      "height": "{{height}}",
+      "batch_size": 1
+    },
+    "class_type": "EmptyFlux2LatentImage",
+    "_meta": {
+      "title": "空Latent图像（Flux2）"
+    }
+  },
+  "16": {
+    "inputs": {
+      "seed": "{{seed}}",
+      "steps": 11,
+      "cfg": 2,
+      "sampler_name": "euler",
+      "scheduler": "sgm_uniform",
+      "denoise": 1,
+      "model": [
+        "174",
+        0
+      ],
+      "positive": [
+        "4",
+        0
+      ],
+      "negative": [
+        "5",
+        0
+      ],
+      "latent_image": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "K采样器"
+    }
+  },
+  "17": {
+    "inputs": {
+      "samples": [
+        "16",
+        0
+      ],
+      "vae": [
+        "34",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE解码"
+    }
+  },
+  "26": {
+    "inputs": {
+      "prefix": "prompt_gallery/AG",
+      "images": [
+        "17",
+        0
+      ],
+      "prompt_string": [
+        "172",
+        0
+      ]
+    },
+    "class_type": "SaveToGallery",
+    "_meta": {
+      "title": "Output Image"
+    }
+  },
+  "34": {
+    "inputs": {
+      "vae_name": "moss_image_vae_bf16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "加载VAE"
+    }
+  },
+  "36": {
+    "inputs": {
+      "lora_name": "moss\\dmd-8steps-latest.safetensors",
+      "strength_model": 1,
+      "strength_clip": 1,
+      "model": [
+        "163",
+        0
+      ],
+      "clip": [
+        "164",
+        0
+      ]
+    },
+    "class_type": "LoraLoader",
+    "_meta": {
+      "title": "加载LoRA"
+    }
+  },
+  "163": {
+    "inputs": {
+      "unet_name": "MOSS\\moss_image_sft_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "UNet加载器"
+    }
+  },
+  "164": {
+    "inputs": {
+      "clip_name": "qwen3.5_9b_int8_convrot.safetensors",
+      "type": "moss_image",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "加载CLIP"
+    }
+  },
+  "169": {
+    "inputs": {
+      "text": "{{lora_data:<lora:nyte_tyde_Moss_base_bf16_1500:1><lora:hh48288196_mi1:1>}}",
+      "dynamic_prompts": false
+    },
+    "class_type": "Text Multiline",
+    "_meta": {
+      "title": "lora_data"
+    }
+  },
+  "170": {
+    "class_type": "SnapRefMoss",
+    "_meta": {
+      "title": "SnapRef Moss"
+    },
+    "inputs": {
+      "model": [
+        "171",
+        0
+      ],
+      "vae": [
+        "34",
+        0
+      ],
+      "adapter": "snapref_moss_v4.safetensors",
+      "reference_1": "{{reference_1:none}}",
+      "reference_2": "{{reference_2:none}}",
+      "reference_3": "{{reference_3:none}}",
+      "reference_4": "{{reference_4:none}}",
+      "reference_5": "{{reference_5:none}}",
+      "reference_6": "{{reference_6:none}}",
+      "reference_7": "{{reference_7:none}}",
+      "reference_8": "{{reference_8:none}}",
+      "weight_1": "{{weight_1:1}}",
+      "weight_2": "{{weight_2:1}}",
+      "weight_3": "{{weight_3:1}}",
+      "weight_4": "{{weight_4:1}}",
+      "weight_5": "{{weight_5:1}}",
+      "weight_6": "{{weight_6:1}}",
+      "weight_7": "{{weight_7:1}}",
+      "weight_8": "{{weight_8:1}}",
+      "mode": "{{mode:Character}}",
+      "multi_character": "{{multi_character:false}}",
+      "mix_roles": "{{mix_roles:char,style,style,style,style,style,style,style}}",
+      "strength": "{{strength:1}}",
+      "fidelity": "{{fidelity:0.85}}",
+      "character_strength": "{{character_strength:1}}",
+      "style_strength": "{{style_strength:1}}",
+      "style_share": "{{style_share:-1}}"
+    }
+  },
+  "171": {
+    "inputs": {
+      "model": [
+        "36",
+        0
+      ],
+      "lora_syntax": [
+        "169",
+        0
+      ],
+      "clip": [
+        "36",
+        1
+      ]
+    },
+    "class_type": "LoRA Text Loader (LoraManager)",
+    "_meta": {
+      "title": "LoRA Text Loader (LoraManager)"
+    }
+  },
+  "172": {
+    "inputs": {
+      "inputcount": 2,
+      "delimiter": " ",
+      "return_list": false,
+      "Update inputs": null,
+      "string_1": [
+        "173",
+        0
+      ],
+      "string_2": [
+        "171",
+        3
+      ]
+    },
+    "class_type": "JoinStringMulti",
+    "_meta": {
+      "title": "Join String Multi"
+    }
+  },
+  "173": {
+    "inputs": {
+      "text": "{{prompt}}",
+      "dynamic_prompts": false
+    },
+    "class_type": "Text Multiline",
+    "_meta": {
+      "title": "prompt"
+    }
+  },
+  "174": {
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "SnapRef 开关"
+    },
+    "inputs": {
+      "switch": "{{enable_snapref:false}}",
+      "on_false": [
+        "171",
+        0
+      ],
+      "on_true": [
+        "170",
+        0
+      ]
+    }
+  }
+}

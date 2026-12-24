@@ -6,6 +6,9 @@ export function pageOutline(page) {
   const lines = [];
   lines.push(`第 ${page.index} 页${page.title ? ` · ${page.title}` : ''}  ${page.size[0]}×${page.size[1]}  rev ${page.rev}`);
   lines.push(`画风 ${page.style} · 文字${page.vertical ? '竖排' : '横排'}${page.scene ? ` · 场景 ${page.scene}` : ''}`);
+  if (page.cast?.length) {
+    lines.push(`本页角色 ${page.cast.map((entry) => `${entry.ref}${entry.variant ? `/${entry.variant}` : ''}`).join('、')}`);
+  }
   if (!page.items?.length) lines.push('（还没有任何内容）');
 
   for (const item of page.items || []) {

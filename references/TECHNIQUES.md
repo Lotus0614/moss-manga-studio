@@ -367,10 +367,21 @@ Clothes: grey zip hoodie worn open (open hoodie), white ribbed camisole (white c
 
 **为什么衣服一定要下沉到变种**：衣服写进基础 `look`，之后每换一次衣服就得改整个角色（所有页面跟着变），
 或者干脆新建一个角色——同一个人就有两份头发和五官，脸开始漂移。下沉之后，
-基础那份永远只有一个，换装只是换一个变种，角色框里选一下就行。
+基础那份永远只有一个，换装只是换一个变种，网页右栏「本页角色」里选一下就行。
 
 分格复述：角色格子里的 `desc` 只写位置和姿势（`inside PANEL ONE only, kneeling`），
 外貌不要重复——已经由角色表自动带进 summary 了。
+
+### 人物参考（SnapRef）：让模型直接看见「同一个人」
+
+项目开启 `useRefs` 后，可以给角色 / 变种生成**参考人设图**，渲染时按页面 `cast`（右栏「本页角色」选的 `ref` + `variant`）自动注入 SnapRef，比只靠 `look` 文字稳得多：
+
+- **基础图**：`manga character ref generate --id 角色`——用 Layout JSON 一次生成「放大半身 + 三视图」，四视图同角色、纯白底、无文字标签。固定裸体，避免参考图里衣服把后续服装锁死。画风跟随项目默认画风；黑白项目会自动把颜色词换明度词。
+- **变种图**：`manga character ref generate --id 角色 --variant 变种`——角色已有基础图时自动参考基础图 + 变种 `look` 生成；没有基础图时直接按文字文生图。
+- **页面选择**：在页面 `cast` 选 `ref` + `variant`（和角色框无关）。变种有参考图用变种图，没有就回退角色基础图；同页同一角色出现多个变种时参考图只取第一次出现的变种并给 warning；多个不同角色各带参考图会自动 `multi_character=true`。
+- **`desc` 照旧只写位置、姿势、场景、临时变化**，长相交给参考图；但 `look` 仍然要写清楚，它是参考图生成和未上传参考图时的底稿。
+- `fidelity` 默认 0.85 左右：太高会死板地照搬参考图身材和衣服，太低会漂脸；`manga render --no-ref` 可以临时关掉参考图对比效果。
+- 参考图要**单人、五官清晰、无签名 / 水印 / 文字**；多人同框图不适合当单人参考。
 
 ### 发型：最稳的锚点（附词库）
 
@@ -379,7 +390,7 @@ Clothes: grey zip hoodie worn open (open hoodie), white ribbed camisole (white c
 1. `look` 里固定写 **2–3 个 tag**：长度 + 造型 + 一个癖性（刘海 / 呆毛 / 发饰），之后每页都用**同一串字面**。
    `ponytail` 写成 `side ponytail`、`twin braids` 写成 `braid`，在模型眼里就是换了个人。
 2. 不在 `character.desc` 里重写发型（外貌只写一次）。这一格确实变了（湿发、被风吹乱、扎起来）才写；
-   经常出现的发型变化（马尾/披发）就建一个变种；一次性特例就把角色框的「角色信息位置」选成 `当前 Item`（或 `两者都加`），外貌会自动拼进这一格。
+   经常出现的发型变化（马尾/披发）就建一个变种；一次性特例就把角色框的「外貌追加到这一格」打开，外貌会自动拼进这一格。
 3. 长发容易糊住画面：`hair behind ear`、`hair over shoulder`、`hair pulled back` 能保住脸又不挡动作。
    `hair up` 是**换发型**，不是「把头发撩起来」。
 4. 遮脸 tag（`hair over eyes`、`hair over face`、`bangs pinned back`）只在特写里用，正脸格用了就认不出人。

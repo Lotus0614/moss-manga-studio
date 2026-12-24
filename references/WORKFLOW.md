@@ -1,6 +1,6 @@
 # 工作流接入
 
-工作流是**全局配置**：放在 `config/workflows/`（默认 `config//workflows`），跟存档无关。换存档、换项目都不用重新导。
+工作流是**全局配置**：放在 `config/workflows/`（默认 `<仓库>/config/workflows`），跟存档无关。换存档、换项目都不用重新导。
 
 ## 流程：AI 改写文件，脚本只校验
 
@@ -13,7 +13,7 @@ manga workflow path --json
 ```
 
 ```json
-{ "configDir": "C:\\Users\\me\\.moss-manga", "workflowsDir": "C:\\Users\\me\\.moss-manga\\workflows", "current": "default.json", "archive": "...\\archive" }
+{ "configDir": "F:\\moss-manga-studio\\config", "workflowsDir": "F:\\moss-manga-studio\\config\\workflows", "current": "default.json", "snapref": "snapref.json", "archive": "F:\\moss-manga-studio\\data" }
 ```
 
 **2. 读懂这份 JSON**
@@ -54,6 +54,60 @@ default.json：7 个节点
 
 缺 `{{prompt}}` / `{{width}}` / `{{height}}` 时 `check` 会列出来，`doctor` 也会把它当问题——回去补文件，不要绕过去。
 
+## 人物参考（SnapRef）工作流（可选，推荐）
+
+SnapRef 是**单独一份生图工作流**，不跟普通工作流合并：
+
+| 用途 | 配置键 | 文件 |
+|---|---|---|
+| 普通生图 | `workflow.name` | `default.json` |
+| 人物参考生图（带参考图时自动选它） | `snapref.name` | `snapref.json` |
+
+ComfyUI 需要 `SnapRefMoss` 节点（`custom_nodes.snapref_moss`）和适配器 `models/snapref_moss/snapref_moss_v4.safetensors`；
+安装说明：https://hf-mirror.com/0ppxnhximxr/SnapRef-Moss-v4 。项目自带示例 `examples/workflows/snapref-moss.api.json`：
+
+```bash
+manga workflow save examples/workflows/snapref-moss.api.json --name snapref.json --as snapref
+manga workflow check --snapref        # 等价于 --name snapref.json
+manga doctor                          # 查文件 / 占位符 / SnapRefMoss 节点 / adapter
+```
+
+从自己的普通工作流改一份也可以，结构是把 LoRA 之后的模型接进 `SnapRefMoss`，再用 `ComfySwitchNode` 包一层：
+
+```jsonc
+"170": {
+  "class_type": "SnapRefMoss",
+  "inputs": {
+    "model": ["171", 0], "vae": ["34", 0],
+    "adapter": "snapref_moss_v4.safetensors",
+    "reference_1": "{{reference_1:none}}", "reference_2": "{{reference_2:none}}", /* … reference_8 */
+    "weight_1": "{{weight_1:1}}", "weight_2": "{{weight_2:1}}", /* … weight_8 */
+    "mode": "{{mode:Character}}", "multi_character": "{{multi_character:false}}",
+    "mix_roles": "{{mix_roles:char,style,style,style,style,style,style,style}}",
+    "strength": "{{strength:1}}", "fidelity": "{{fidelity:0.85}}",
+    "character_strength": "{{character_strength:1}}", "style_strength": "{{style_strength:1}}", "style_share": "{{style_share:-1}}"
+  }
+},
+"174": {
+  "class_type": "ComfySwitchNode",
+  "inputs": { "switch": "{{enable_snapref:false}}", "on_false": ["171", 0], "on_true": ["170", 0] }
+}
+// 然后 KSampler 的 model 改成 ["174", 0]
+```
+
+自动占位符（由渲染层按页面角色填，不进设置表单）：
+
+| 占位符 | 来源 |
+|---|---|
+| `{{enable_snapref}}` | 本页有可用角色参考图 = `true`，否则 `false` |
+| `{{reference_1}}`…`{{reference_8}}` | 上传到 ComfyUI `input/moss_ref/` 的参考图文件名，空位填 `none` |
+| `{{weight_1}}`…`{{weight_8}}` | 参考图权重（默认 1） |
+| `{{multi_character}}` | 本页用了多个不同角色的参考图 = `true` |
+| `{{mix_roles}}` | 用到的槽位填 `char`，其余 `style` |
+
+其余 `mode` / `strength` / `fidelity` / `character_strength` / `style_strength` / `style_share` 是普通工作流参数，可在全局 / 项目设置里调。
+渲染路由：本页有参考图 → 自动用 `snapref.name` 的工作流并上传参考图；没有参考图、项目关闭 `useRefs` 或 `manga render --no-ref` → 仍走普通 `workflow.name`。需要参考图但没配 SnapRef 工作流会报错并给出安装链接。
+
 ## 两种格式
 
 | 形态 | 样子 | 能用吗 |
@@ -76,7 +130,7 @@ default.json：7 个节点
 
 **没有参数白名单。** 工作流里写什么占位符，就是什么参数。
 
-**代码自动填的四个**（不要写进表单，也不用配）：
+**代码自动填的**（不要写进表单，也不用配）：
 
 | 占位符 | 来源 |
 |---|---|
@@ -84,6 +138,7 @@ default.json：7 个节点
 | `{{width}}` `{{height}}` | 页面尺寸（生图用；修图工作流写了也会填） |
 | `{{seed}}` | 每次随机（`--seed 42` 才固定） |
 | `{{image}}` | 修图：上传到 ComfyUI `input/moss/` 的参考图路径 |
+| `{{enable_snapref}}` `{{reference_N}}` `{{weight_N}}` `{{multi_character}}` `{{mix_roles}}` | 人物参考（SnapRef）：按本页角色 / 变种的参考图自动填，见上一节 |
 
 **其余全部由用户填**，写在占位符的默认值里：
 
@@ -118,6 +173,8 @@ manga config set params.steps=24 'params.lora_data=<lora:moss\khn:0.9>'
 | `修图工作流 edit.json 缺占位符：{{image}}` | 编辑工作流的 LoadImage 没替换 | 把 `image` 改成 `{{image}}`，再 `workflow check --name edit.json` |
 | `这一页还没有图` | 修图要先有一版图当参考 | 先 `manga render --page N` |
 | `工作流 xxx 是修图工作流（含 {{image}}）` | 把 edit.json 配成了生图工作流 | `config set workflow.name=default.json` |
+| `本页有角色参考图，但还没有配置 SnapRef 工作流` | 没导 `snapref.json` 或 `config.snapref.name` 为空 | 按提示装 SnapRef 节点/适配器，`workflow save … --as snapref`；或 `render --no-ref` 临时关闭 |
+| `SnapRef 工作流已配置，但 ComfyUI 没有 SnapRefMoss 节点` | 缺 `custom_nodes.snapref_moss` | 按 https://hf-mirror.com/0ppxnhximxr/SnapRef-Moss-v4 安装，重启 ComfyUI |
 
 ## 换工作流
 

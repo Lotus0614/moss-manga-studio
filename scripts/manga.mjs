@@ -44,13 +44,23 @@ import { listWorkflows, readWorkflow, saveWorkflow, checkWorkflow } from './lib/
 import { ComfyClient } from './lib/comfy.mjs';
 import { prepareRender, renderPage } from './lib/render.mjs';
 import { prepareEdit, fillEdit, editPage } from './lib/edit.mjs';
+import { generateReferenceSheet, attachReferenceUpload, clearReference } from './lib/refsheet.mjs';
 import { createReporter } from './lib/reporter.mjs';
 import { checkUpdate, describeUpdate } from './lib/update.mjs';
 import { compilePage } from '../core/compile.mjs';
 import { diffPage, describeOp } from './lib/diff.mjs';
 import { createItem } from '../core/manga-doc.mjs';
-import { normalizeCharacters, normalizeVariants, variantsOf, cleanCharacterId } from '../core/characters.mjs';
+import {
+  normalizeCharacters,
+  normalizeVariants,
+  normalizeCast,
+  variantsOf,
+  castOfPage,
+  cleanCharacterId,
+} from '../core/characters.mjs';
+import { SNAPREF_INSTALL_URL } from '../core/references.mjs';
 import { pageOutline, projectOutline, warningsText, table, diffText } from './lib/format.mjs';
+import { pageField, optionsOf } from '../config/manga.mjs';
 
 const HERE = import.meta.dirname;
 const SERVER = resolve(HERE, '..', 'server.mjs');
@@ -91,7 +101,15 @@ function parseArgs(argv) {
 const { positional, flags } = parseArgs(process.argv.slice(2));
 const command = positional[0] || 'help';
 const JSON_MODE = Boolean(flags.json);
-const CONFIG_DIR = resolveConfigDir(flags.config);
+// `project set --config '{...}'` 是工作流参数；全局 `--config <路径>` 是配置根
+const projectSetConfigArg =
+  command === 'project' &&
+  positional[1] === 'set' &&
+  typeof flags.config === 'string' &&
+  /^\s*\{/.test(flags.config)
+    ? flags.config
+    : undefined;
+const CONFIG_DIR = resolveConfigDir(projectSetConfigArg ? undefined : flags.config);
 const CONFIG = await readConfig(CONFIG_DIR);
 const DIR = resolveArchiveDir(CONFIG, flags.dir || flags.archive);
 
@@ -110,6 +128,92 @@ function fail(message, code = 'error') {
 }
 
 // ---------------------------------------------------------------- 通用解析
+
+const STYLE_VALUES = optionsOf(pageField('style')).map((option) => option.value);
+
+function readStyleFlag(raw, fallback) {
+  if (raw === undefined) return fallback;
+  if (raw === true || raw === '') fail(`--style 需要一个值：${STYLE_VALUES.join(' / ')}`);
+  const style = String(raw).trim().toLowerCase();
+  if (!STYLE_VALUES.includes(style)) fail(`不认识的画风「${raw}」，可用值：${STYLE_VALUES.join(' / ')}`);
+  return style;
+}
+
+function parseRelaxedParams(text, originalError) {
+  const source = String(text || '').trim();
+  if (!source.startsWith('{') || !source.endsWith('}')) {
+    fail(`--params 不是合法 JSON：${originalError.message}`);
+  }
+  const body = source.slice(1, -1).trim();
+  if (!body) return {};
+  const parts = [];
+  let current = '';
+  let quote = '';
+  let angle = 0;
+  let depth = 0;
+  for (const ch of body) {
+    if (quote) {
+      current += ch;
+      if (ch === quote) quote = '';
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === '<') angle += 1;
+    else if (ch === '>') angle = Math.max(0, angle - 1);
+    else if (ch === '{' || ch === '[') depth += 1;
+    else if (ch === '}' || ch === ']') depth = Math.max(0, depth - 1);
+    if (ch === ',' && angle === 0 && depth === 0) {
+      parts.push(current);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  parts.push(current);
+  const out = {};
+  for (const part of parts) {
+    const entry = part.trim();
+    if (!entry) continue;
+    const colon = entry.indexOf(':');
+    const eq = entry.indexOf('=');
+    const sep = colon >= 0 && (eq < 0 || colon < eq) ? colon : eq;
+    if (sep <= 0) fail(`--params 不是合法 JSON：${originalError.message}`);
+    let key = entry.slice(0, sep).trim();
+    if ((key.startsWith('"') && key.endsWith('"')) || (key.startsWith("'") && key.endsWith("'"))) {
+      key = key.slice(1, -1);
+    }
+    if (!key) fail(`--params 不是合法 JSON：${originalError.message}`);
+    let value = entry.slice(sep + 1).trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    } else if (value === 'null') value = null;
+    else if (value === 'true') value = true;
+    else if (value === 'false') value = false;
+    else if (/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) value = Number(value);
+    out[key] = value;
+  }
+  return out;
+}
+
+function readParamsFlag(raw) {
+  if (raw === undefined) return undefined;
+  if (raw === true || raw === '') fail('--params 需要一个 JSON 对象，例如 --params \'{"lora_data":"<lora:...:0.8>"}\'');
+  const text = String(raw).trim();
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    parsed = parseRelaxedParams(text, err);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    fail('--params 需要一个 JSON 对象，例如 {"lora_data":"<lora:...:0.8>"}');
+  }
+  return parsed;
+}
 
 async function needProject() {
   if (flags.project) {
@@ -148,6 +252,7 @@ async function cmdDoctor() {
     version: VERSION,
     comfy: { url: '', reachable: false, version: '', checkpoints: 0, loras: 0 },
     workflow: { name: '', ok: false, params: [], error: '' },
+    snapref: { name: '', ok: false, params: [], missing: [], node: false, adapters: [], error: '', installUrl: SNAPREF_INSTALL_URL },
     edit: { name: '', ok: false, params: [], missing: [] },
     ckpt: '',
     projects: 0,
@@ -171,9 +276,11 @@ async function cmdDoctor() {
 
   const client = new ComfyClient({ url: config.comfy.url });
   let checkpoints = [];
+  let comfyInfo = null;
   try {
     const stats = await client.stats();
     const info = await client.objectInfo();
+    comfyInfo = info;
     result.comfy.reachable = true;
     result.comfy.version = stats.system?.comfyui_version || '';
     checkpoints = info.CheckpointLoaderSimple?.input?.required?.ckpt_name?.[0] || [];
@@ -234,6 +341,55 @@ async function cmdDoctor() {
     }
   }
 
+  // 人物参考（SnapRef）工作流：可选，推荐；配了但缺文件 / 缺占位符 / ComfyUI 没节点要报问题
+  result.snapref.name = config.snapref?.name || '';
+  if (result.comfy.reachable) {
+    const node = comfyInfo?.SnapRefMoss;
+    result.snapref.node = Boolean(node);
+    result.snapref.adapters = node?.input?.required?.adapter?.[0] || [];
+  }
+  if (config.snapref?.name) {
+    try {
+      const wf = await readWorkflow(CONFIG_DIR, config.snapref.name);
+      const checkedRef = checkWorkflow(wf.raw);
+      const names = new Set(checkedRef.params.map((p) => p.name));
+      const required = ['prompt', 'width', 'height', 'enable_snapref', 'reference_1'];
+      const missing = required.filter((key) => !names.has(key));
+      result.snapref = {
+        ...result.snapref,
+        name: wf.name,
+        ok: !checkedRef.error && !missing.length,
+        params: checkedRef.params.map((p) => p.name),
+        missing,
+        error: checkedRef.error || '',
+      };
+      if (checkedRef.error) result.problems.push(`人物参考工作流解析失败：${checkedRef.error}`);
+      else if (missing.length) result.problems.push(`人物参考工作流缺占位符：${missing.map((m) => `{{${m}}}`).join('、')}（manga workflow check --name ${wf.name}）`);
+      if (result.comfy.reachable && result.snapref.ok) {
+        if (!result.snapref.node) {
+          result.problems.push(`SnapRef 工作流已配置，但 ComfyUI 没有 SnapRefMoss 节点（custom_nodes.snapref_moss）；安装说明：${SNAPREF_INSTALL_URL}`);
+        } else {
+          let adapter = '';
+          try {
+            const graph = JSON.parse(wf.raw);
+            const node = Object.values(graph).find((item) => item?.class_type === 'SnapRefMoss');
+            const rawAdapter = String(node?.inputs?.adapter || '').trim();
+            const m = rawAdapter.match(/^\{\{\s*[^:}]+:([^}]*)\}\}$/);
+            adapter = (m ? m[1] : rawAdapter).trim();
+          } catch {
+            /* 上面 checkWorkflow 已经处理过 JSON 解析错误 */
+          }
+          if (adapter && result.snapref.adapters.length && !result.snapref.adapters.includes(adapter)) {
+            result.problems.push(`ComfyUI 缺少 SnapRef 适配器「${adapter}」；安装说明：${SNAPREF_INSTALL_URL}`);
+          }
+        }
+      }
+    } catch (err) {
+      result.snapref.error = err.message;
+      result.problems.push(`人物参考工作流：${err.message}（安装说明：${SNAPREF_INSTALL_URL}）`);
+    }
+  }
+
   const projects = await listProjects(DIR).catch(() => []);
   result.projects = projects.length;
   if (!archiveExists) result.problems.push(`存档还没建立：${DIR}（运行 manga init 会自动建）`);
@@ -259,6 +415,7 @@ async function cmdDoctor() {
       `ComfyUI：${config.comfy.url} ${result.comfy.reachable ? `✓ ${result.comfy.version}` : '✗ 连不上'}`,
       `工作流：${result.workflow.name || '（未设置）'} ${result.workflow.ok ? `✓ ${result.workflow.params.length} 个参数` : '✗'}`,
       `修图：${config.edit?.name ? `${result.edit.name} ${result.edit.ok ? '✓' : '✗ 缺占位符'}` : '（未配置，网页不显示修图按钮）'}`,
+      `人物参考：${config.snapref?.name ? `${result.snapref.name} ${result.snapref.ok ? '✓' : '✗ 缺占位符'}` : `（未配置，可选；推荐安装 SnapRef：${SNAPREF_INSTALL_URL}）`}`,
       `检查点：${result.ckpt || '（不需要）'}`,
       `项目：${projects.length} 个`,
       ...describeUpdate(update, { version: VERSION }),
@@ -279,6 +436,10 @@ async function cmdInit() {
     const saved = await saveWorkflow(CONFIG_DIR, String(flags.workflow), 'default.json');
     patch.workflow = { name: saved.name };
   }
+  if (flags.snapref) {
+    const saved = await saveWorkflow(CONFIG_DIR, String(flags.snapref), 'snapref.json');
+    patch.snapref = { name: saved.name };
+  }
   const config = Object.keys(patch).length ? await writeConfig(CONFIG_DIR, patch) : await readConfig(CONFIG_DIR);
   out(
     { ok: true, configDir: CONFIG_DIR, archive: DIR, config },
@@ -287,6 +448,7 @@ async function cmdInit() {
       `存档：${DIR}`,
       `ComfyUI：${config.comfy.url}`,
       `工作流：${config.workflow.name}`,
+      `人物参考工作流：${config.snapref?.name || '（未配置，可选）'}`,
       config.params && Object.keys(config.params).length ? `工作流参数：${Object.keys(config.params).join(', ')}` : '工作流参数：还没填（manga config set params.名字=值）',
     ].join('\n')
   );
@@ -339,36 +501,48 @@ async function cmdWorkflow() {
   }
   if (action === 'path') {
     return out(
-      { ok: true, configDir: CONFIG_DIR, workflowsDir: join(CONFIG_DIR, 'workflows'), current: CONFIG.workflow.name, archive: DIR },
+      { ok: true, configDir: CONFIG_DIR, workflowsDir: join(CONFIG_DIR, 'workflows'), current: CONFIG.workflow.name, snapref: CONFIG.snapref?.name || '', archive: DIR },
       [
         `配置根：${CONFIG_DIR}`,
         `工作流目录：${join(CONFIG_DIR, 'workflows')}`,
         `当前工作流：${CONFIG.workflow.name}`,
+        `人物参考工作流：${CONFIG.snapref?.name || '（未配置，可选）'}`,
         '把改好的工作流 JSON 写到上面目录里的同名文件，或运行 manga workflow save <文件>。',
       ].join('\n')
     );
   }
   if (action === 'save' || action === 'import') {
     const file = positional[2] || flags.file;
-    if (!file) fail('用法：manga workflow save <API JSON 文件> [--name default.json]');
-    const name = String(flags.name || 'default.json');
+    if (!file) fail('用法：manga workflow save <API JSON 文件> [--name default.json] [--as snapref]');
+    const name = String(flags.name || (String(flags.as || flags.role) === 'snapref' ? 'snapref.json' : 'default.json'));
+    const role = String(flags.as || flags.role || '').toLowerCase();
     const saved = await saveWorkflow(CONFIG_DIR, String(file), name);
-    if (!flags['no-activate']) await writeConfig(CONFIG_DIR, { workflow: { name: saved.name } });
+    const isSnaprefRole = role === 'snapref' || saved.snapref === true;
+    if (!flags['no-activate']) {
+      if (isSnaprefRole) await writeConfig(CONFIG_DIR, { snapref: { name: saved.name } });
+      else await writeConfig(CONFIG_DIR, { workflow: { name: saved.name } });
+    }
     const lines = [
       `已保存 ${saved.name}（${saved.nodeCount} 个节点，${saved.params.length} 个占位符）`,
       `参数：${saved.params.map((p) => `{{${p.name}}}`).join(' ') || '（没有占位符）'}`,
-      flags['no-activate'] ? '没有切换当前生图工作流（--no-activate）。' : '已设为当前生图工作流。',
+      flags['no-activate']
+        ? '没有切换当前工作流（--no-activate）。'
+        : isSnaprefRole
+          ? '已设为人物参考（SnapRef）工作流；普通页面仍用 workflow.name。'
+          : '已设为当前生图工作流。',
       saved.ok
         ? saved.kind === 'edit'
           ? '占位符齐全（{{prompt}} {{image}} {{seed}}）。'
-          : '三项关键占位符齐全（prompt / width / height）。'
+          : isSnaprefRole || saved.snapref
+            ? '占位符齐全（prompt / width / height / enable_snapref / reference_1）。'
+            : '三项关键占位符齐全（prompt / width / height）。'
         : `缺：${saved.missing.map((m) => `{{${m}}}`).join('、')}`,
     ];
     for (const w of saved.warnings) lines.push(`  提醒：${w}`);
-    return out({ ok: saved.ok, workflow: { name: saved.name, params: saved.params, missing: saved.missing, warnings: saved.warnings } }, lines.join('\n'));
+    return out({ ok: saved.ok, workflow: { name: saved.name, kind: role || (saved.snapref ? 'snapref' : saved.kind), params: saved.params, missing: saved.missing, warnings: saved.warnings } }, lines.join('\n'));
   }
   if (action === 'check') {
-    const name = String(flags.name || CONFIG.workflow.name);
+    const name = String(flags.name || (flags.snapref ? CONFIG.snapref?.name : '') || CONFIG.workflow.name);
     const wf = await readWorkflow(CONFIG_DIR, name);
     const result = checkWorkflow(wf.raw);
     if (!result.error) result.file = wf.file;
@@ -377,7 +551,7 @@ async function cmdWorkflow() {
       result.error
         ? `解析失败：${result.error}`
         : [
-            `${wf.name}：${result.nodeCount} 个节点${result.kind === 'edit' ? '（修图）' : ''}`,
+            `${wf.name}：${result.nodeCount} 个节点${result.kind === 'edit' ? '（修图）' : result.snapref ? '（SnapRef 人物参考）' : ''}`,
             `占位符：${result.params.map((p) => `{{${p.name}}}`).join(' ') || '（没有）'}`,
             result.ok ? (result.kind === 'edit' ? '可以修图。' : '可以直接生成。') : `缺：${result.missing.map((m) => `{{${m}}}`).join('、')}`,
             ...result.warnings.map((w) => `  提醒：${w}`),
@@ -396,16 +570,21 @@ async function cmdProject() {
   const action = positional[1] || 'list';
   if (action === 'new') {
     const name = String(flags.name || '').trim();
-    if (!name) fail('用法：manga project new --name "项目名" [--size page|page-hd|square|wide]');
-  const cfgNow = await readConfig(CONFIG_DIR);
-  const canvas = String(flags.canvas || '').match(/^(\d+)x(\d+)$/i);
-  const project = await createProject(DIR, {
-    name,
-    size: String(flags.size || 'page'),
-    canvas: canvas ? [Number(canvas[1]), Number(canvas[2])] : cfgNow.defaults.canvas,
-    defaults: { style: cfgNow.defaults.style, vertical: cfgNow.defaults.vertical },
-  });
-    return out({ ok: true, project }, `已创建项目「${project.name}」，slug=${project.slug}`);
+    if (!name) fail('用法：manga project new --name "项目名" [--size page|page-hd|square|wide] [--canvas 896x1152] [--style mono|color|sketch|real|3d] [--refs]');
+    const cfgNow = await readConfig(CONFIG_DIR);
+    const style = readStyleFlag(flags.style, cfgNow.defaults.style);
+    const canvas = String(flags.canvas || '').match(/^(\d+)x(\d+)$/i);
+    const project = await createProject(DIR, {
+      name,
+      size: String(flags.size || 'page'),
+      canvas: canvas ? [Number(canvas[1]), Number(canvas[2])] : cfgNow.defaults.canvas,
+      defaults: { style, vertical: cfgNow.defaults.vertical },
+      useRefs: Boolean(flags.refs || flags['use-refs']),
+    });
+    return out(
+      { ok: true, project },
+      `已创建项目「${project.name}」，slug=${project.slug}${project.useRefs ? '（已开启人物参考）' : ''}`
+    );
   }
   if (action === 'list') {
     const projects = await listProjects(DIR);
@@ -418,12 +597,78 @@ async function cmdProject() {
     const pages = await listPages(DIR, project.slug);
     return out({ ok: true, project, pages }, projectOutline(project, pages));
   }
+  if (action === 'set') {
+    const project = await needProject();
+    const changes = [];
+    const rawParams = flags.params !== undefined ? flags.params : projectSetConfigArg;
+    if (flags.name !== undefined) {
+      if (flags.name === true) fail('--name 需要一个值');
+      const nextName = String(flags.name).trim();
+      if (!nextName) fail('--name 不能为空');
+      if (project.name !== nextName) {
+        project.name = nextName;
+        changes.push(`名称：${nextName}`);
+      }
+    }
+    if (flags.style !== undefined) {
+      const style = readStyleFlag(flags.style, (project.defaults || {}).style || 'mono');
+      if ((project.defaults || {}).style !== style) {
+        project.defaults = { ...(project.defaults || {}), style };
+        changes.push(`默认画风：${style}`);
+      }
+    }
+    if (rawParams !== undefined) {
+      const incoming = readParamsFlag(rawParams);
+      const next = { ...(project.params || {}) };
+      for (const [key, value] of Object.entries(incoming)) {
+        const name = String(key).trim();
+        if (!name) fail('--params 的键不能为空');
+        if (value === null || value === '') {
+          if (Object.prototype.hasOwnProperty.call(next, name)) {
+            delete next[name];
+            changes.push(`工作流参数 ${name}：已清除（跟随全局）`);
+          }
+        } else {
+          if (!Object.prototype.hasOwnProperty.call(next, name) || JSON.stringify(next[name]) !== JSON.stringify(value)) {
+            changes.push(`工作流参数 ${name}：已更新`);
+          }
+          next[name] = value;
+        }
+      }
+      if (Object.keys(next).length) project.params = next;
+      else delete project.params;
+    }
+    if (!changes.length) {
+      if (flags.name === undefined && flags.style === undefined && rawParams === undefined) {
+        fail('用法：manga project set [--project slug] [--name 名字] [--style mono|color|sketch|real|3d] [--params \'{"lora_data":"<lora:...:0.8>"}\']');
+      }
+      return out({ ok: true, project }, `项目「${project.name}」没有变化`);
+    }
+    await saveProject(DIR, project);
+    return out(
+      { ok: true, project },
+      `已更新项目「${project.name}」：\n${changes.map((line) => `  ${line}`).join('\n')}`
+    );
+  }
+  if (action === 'refs') {
+    const project = await needProject();
+    const raw = String(positional[2] || '').trim().toLowerCase();
+    const on = ['on', 'true', '1', 'yes'].includes(raw);
+    const off = ['off', 'false', '0', 'no'].includes(raw);
+    if (!on && !off) fail('用法：manga project refs on|off [--project slug]');
+    project.useRefs = on;
+    await saveProject(DIR, project);
+    return out(
+      { ok: true, slug: project.slug, useRefs: project.useRefs },
+      `已${on ? '开启' : '关闭'}项目「${project.name}」的人物参考（useRefs=${project.useRefs}）`
+    );
+  }
   if (action === 'delete') {
     const project = await needProject();
     await removeProject(DIR, project.slug);
     return out({ ok: true }, `已删除项目「${project.name}」`);
   }
-  fail('用法：manga project new|list|show|delete');
+  fail('用法：manga project new|set|refs|list|show|delete');
 }
 
 async function cmdCharacter() {
@@ -435,20 +680,109 @@ async function cmdCharacter() {
   if (action === 'list') {
     const rows = [];
     for (const char of project.characters) {
-      rows.push([char.id, char.name, char.note || '', char.look]);
+      rows.push([char.id, char.name, char.note || '', char.look, char.ref?.file ? '有' : '—']);
       for (const variant of variantsOf(char)) {
-        rows.push([`  └ ${variant.id}`, variant.name, variant.note || '', variant.look]);
+        rows.push([`  └ ${variant.id}`, variant.name, variant.note || '', variant.look, variant.ref?.file ? '有' : '—']);
       }
     }
     return out(
       { ok: true, characters: project.characters },
       rows.length
-        ? table(rows, ['id', '名字', '备注', '外貌（英文）'])
+        ? table(rows, ['id', '名字', '备注', '外貌（英文）', '参考图'])
         : '这个项目还没有角色，用 `manga character add --id reina --name Reina --look "..."` 加一个',
     );
   }
 
   const id = cleanCharacterId(flags.id);
+
+  // 参考图：manga character ref generate|set|clear|list --id <角色> [--variant <变种>]
+  if (action === 'ref') {
+    const sub = positional[2] || 'list';
+    if (sub === 'list') {
+      const rows = [];
+      for (const char of project.characters) {
+        if (char.ref) rows.push([char.id, '基础', char.ref.body || '', char.ref.file, char.ref.seed ?? '']);
+        else rows.push([char.id, '基础', '', '（无）', '']);
+        for (const variant of variantsOf(char)) {
+          if (variant.ref) rows.push([`${char.id} / ${variant.id}`, '变种', char.ref?.file ? '参考基础图' : '文生图', variant.ref.file, variant.ref.seed ?? '']);
+          else rows.push([`${char.id} / ${variant.id}`, '变种', '', '（无，页面回退基础图）', '']);
+        }
+      }
+      return out(
+        { ok: true, characters: project.characters },
+        rows.length ? table(rows, ['角色', '类型', '方式', '文件', 'seed']) : '项目里还没有角色。',
+      );
+    }
+
+    const char = project.characters.find((item) => item.id === id);
+    if (!char) fail(`没有这个角色：${id || '（缺 --id）'}，先用 \`manga character list\` 看有哪些`);
+    const variantId = cleanCharacterId(flags.variant);
+    const variant = variantId ? variantsOf(char).find((item) => item.id === variantId) : null;
+    if (variantId && !variant) fail(`「${char.name}」没有这个变种：${variantId}`);
+
+    if (sub === 'generate') {
+      const configNow = await readConfig(CONFIG_DIR);
+      const opts = {
+        config: configNow,
+        seed: flags.seed !== undefined ? flags.seed : undefined,
+        dryRun: Boolean(flags['dry-run']),
+      };
+      const result = await generateReferenceSheet({
+        dir: DIR,
+        configDir: CONFIG_DIR,
+        slug: project.slug,
+        project,
+        characterId: id,
+        variantId,
+        opts,
+        onProgress: (p) => {
+          if (!JSON_MODE && p?.max) process.stderr.write(`\r生成参考图 ${Math.round((p.value / p.max) * 100)}%   `);
+        },
+      });
+      if (!JSON_MODE) process.stderr.write('\r');
+      if (result.dryRun) {
+        return out(
+          { ok: true, ...result },
+          [
+            `将使用工作流 ${result.workflow}，seed=${result.seed}${result.derived ? '（参考基础图生成变种）' : ''}`,
+            result.prompt,
+          ].join('\n')
+        );
+      }
+      const target = variant ? `${char.name}（${variant.name}）` : char.name;
+      const lines = [
+        `已生成参考图：${target}`,
+        `图片：${result.image}`,
+        `seed：${result.seed}，工作流：${result.workflow}${result.derived ? '（参考基础图）' : ''}`,
+      ];
+      return out({ ok: true, ...result }, lines.join('\n'));
+    }
+
+    if (sub === 'set') {
+      const file = flags.file ? resolve(String(flags.file)) : '';
+      if (!file) fail('用法：manga character ref set --id <角色> --file <图片> [--variant <变种>]');
+      const buffer = await readFile(file).catch((err) => fail(`读不到图片 ${file}：${err.message}`));
+      const ext = (file.split('.').pop() || 'png').toLowerCase();
+      const result = await attachReferenceUpload({
+        dir: DIR,
+        slug: project.slug,
+        project,
+        characterId: id,
+        variantId,
+        buffer,
+        ext: ['png', 'jpg', 'jpeg', 'webp'].includes(ext) ? ext : 'png',
+        note: flags.note ? String(flags.note) : '',
+      });
+      return out({ ok: true, ...result }, `已设置参考图：${result.image}`);
+    }
+
+    if (sub === 'clear') {
+      const result = await clearReference({ dir: DIR, project, characterId: id, variantId });
+      return out({ ok: true, ...result }, `已清除${variant ? `变种 ${variant.id} ` : '角色 '}${char.id} 的参考图`);
+    }
+
+    fail('用法：manga character ref generate|set|clear|list --id <角色> [--variant <变种>]');
+  }
 
   // 变种：manga character variant set|remove|list --id <角色> --variant <变种>
   if (action === 'variant') {
@@ -476,11 +810,11 @@ async function cmdCharacter() {
       const name = String(flags.name || previous?.name || variantId).trim();
       const note = String(flags.note !== undefined ? flags.note : previous?.note || '').trim();
       const list = variantsOf(char).filter((variant) => variant.id !== variantId);
-      list.push({ id: variantId, name, look, ...(note ? { note } : {}) });
+      list.push({ id: variantId, name, look, ...(note ? { note } : {}), ...(previous?.ref ? { ref: previous.ref } : {}) });
       char.variants = normalizeVariants(list);
       await saveProject(DIR, project);
       return out(
-        { ok: true, character: char.id, variant: { id: variantId, name, look, ...(note ? { note } : {}) } },
+        { ok: true, character: char.id, variant: { id: variantId, name, look, ...(note ? { note } : {}), ...(previous?.ref ? { ref: previous.ref } : {}) } },
         `已${previous ? '更新' : '添加'}变种 ${name}（${char.id} / ${variantId}）`,
       );
     }
@@ -522,8 +856,9 @@ async function cmdCharacter() {
     const named = /^CHARACTER\s+\w+\s*-\s*\S+/i.test(name)
       ? ''
       : `\n提示：名字建议写成「CHARACTER ONE - ${name}」，summary 会自动带上这个编号`;
+    const savedChar = project.characters.find((char) => char.id === id);
     return out(
-      { ok: true, character: { id, name, look, ...(note ? { note } : {}) } },
+      { ok: true, character: savedChar },
       `已${existing ? '更新' : '添加'}角色 ${name}（${id}）${named}`,
     );
   }
@@ -589,6 +924,48 @@ async function cmdPage() {
   }
 
 
+  if (action === 'cast') {
+    const page = await needPage(project);
+    const sub = positional[2] || 'list';
+    const cast = castOfPage(page);
+    if (sub === 'list') {
+      const rows = cast.map((entry) => [entry.ref, entry.variant || '—']);
+      return out(
+        { ok: true, cast, page: page.id },
+        rows.length ? table(rows, ['角色', '变种']) : `第 ${page.index} 页还没有配置本页角色`
+      );
+    }
+    const chars = Array.isArray(project.characters) ? project.characters : [];
+    const ref = cleanCharacterId(flags.ref);
+    if (!ref) fail('需要 --ref（项目角色表里的 id），先用 `manga character list` 看有哪些');
+    const owner = chars.find((char) => char.id === ref);
+    if (!owner) fail(`项目里没有这个角色：${ref}（现有：${chars.map((c) => c.id).join(', ') || '无'}）`);
+    if (sub === 'add') {
+      const variants = variantsOf(owner);
+      const wanted = cleanCharacterId(flags.variant);
+      if (wanted && !variants.some((variant) => variant.id === wanted)) {
+        fail(`「${owner.name}」没有这个变种：${wanted}（现有：${variants.map((v) => v.id).join(', ') || '无'}）`);
+      }
+      const variant = wanted || (variants[0]?.id || '');
+      const nextCast = normalizeCast([...cast, variant ? { ref, variant } : { ref }]);
+      const saved = await savePage(DIR, project.slug, { ...page, cast: nextCast }, { actor: 'cli' });
+      return out(
+        { ok: true, cast: saved.page.cast, page: saved.page, rev: saved.rev },
+        `已把「${ref}」${variant ? `（${variant}）` : ''}加入第 ${page.index} 页的本页角色（rev ${saved.rev}）`
+      );
+    }
+    if (sub === 'remove') {
+      const nextCast = cast.filter((entry) => entry.ref !== ref);
+      if (nextCast.length === cast.length) fail(`第 ${page.index} 页的本页角色里没有「${ref}」`);
+      const saved = await savePage(DIR, project.slug, { ...page, cast: nextCast }, { actor: 'cli' });
+      return out(
+        { ok: true, cast: saved.page.cast, page: saved.page, rev: saved.rev },
+        `已从第 ${page.index} 页的本页角色移除「${ref}」（rev ${saved.rev}）`
+      );
+    }
+    fail('用法：manga page cast list|add|remove --page N [--ref ID] [--variant V]');
+  }
+
   if (action === 'add-character') {
     const page = await needPage(project);
     const ref = String(flags.ref || '').trim().toLowerCase();
@@ -644,7 +1021,7 @@ async function cmdPage() {
     return out({ ok: true }, `已删除第 ${page.index} 页`);
   }
 
-  fail('用法：manga page new|list|show|set|add-character|apply|delete');
+  fail('用法：manga page new|list|show|set|cast|add-character|apply|delete');
 }
 
 /**
@@ -716,9 +1093,20 @@ async function cmdRender() {
   if (flags['dry-run']) {
     const prepared = await prepareRender({ dir: DIR, configDir: CONFIG_DIR, project, page, config, opts: flags });
     if (!prepared.ok) return fail(prepared.error, 'render');
+    const refs = prepared.snapref?.enabled
+      ? `\n人物参考：${prepared.snapref.refs.map((r) => `${r.charId}${r.variant ? `/${r.variant}` : ''} → ${r.file}`).join('，')}`
+      : '';
     return out(
-      { ok: true, dryRun: true, workflow: prepared.workflow, values: prepared.values, graph: prepared.graph },
-      `会使用工作流 ${prepared.workflow}，seed=${prepared.values.seed}\n${warningsText(prepared.warnings)}`
+      {
+        ok: true,
+        dryRun: true,
+        workflow: prepared.workflow,
+        values: prepared.values,
+        snapref: prepared.snapref,
+        warnings: prepared.warnings,
+        graph: prepared.graph,
+      },
+      `会使用工作流 ${prepared.workflow}，seed=${prepared.values.seed}${refs}\n${warningsText(prepared.warnings)}`
     );
   }
 
@@ -750,6 +1138,9 @@ async function cmdRender() {
       `第 ${page.index} 页已生成（${Date.now() - started}ms）`,
       `图片：${result.image}`,
       `seed：${result.seed}`,
+      ...(result.snapref?.enabled
+        ? [`人物参考：${result.snapref.refs.map((r) => `${r.charId}${r.variant ? `/${r.variant}` : ''}`).join('，')}`]
+        : []),
       warningsText(result.warnings),
     ].join('\n');
     out({ ok: true, ...result }, human);
@@ -951,15 +1342,17 @@ function cmdHelp() {
   配置
     manga doctor                          检查配置、ComfyUI、工作流、有没有新版本
                                           （--fresh 强制重查，--no-update 不联网）
-    manga init [--comfy URL] [--ckpt NAME] [--workflow FILE] [--archive DIR]
+    manga init [--comfy URL] [--ckpt NAME] [--workflow FILE] [--snapref FILE] [--archive DIR]
     manga config get [键] | config set 键=值 ...
     manga workflow path                   打印工作流该放哪（配置根）
-    manga workflow save <文件> [--name default.json] [--no-activate]
-    manga workflow check [--name default.json]
+    manga workflow save <文件> [--name default.json] [--as snapref] [--no-activate]
+    manga workflow check [--name default.json | --snapref]
     manga workflow list | show
 
   项目与页面
-    manga project new --name "名字" [--size page]
+    manga project new --name "名字" [--size page] [--canvas 896x1152] [--style color] [--refs]
+    manga project set [--project slug] [--name 名字] [--style color] [--params '{"lora_data":"<lora:...:0.8>"}']  改项目设置 / 工作流参数（--params 别名 --config，值写 null 清除）
+    manga project refs on|off                    开启 / 关闭项目的人物参考（SnapRef）
     manga project list | show | delete
     manga character list                         项目角色表（外貌只写一次）
     manga character add --id shion --name "CHARACTER ONE - SHION" --look "18, long straight black hair, ..."
@@ -967,15 +1360,20 @@ function cmdHelp() {
     manga character remove --id shion
     manga character variant set --id shion --variant 15_nude --name "NUDE 15" --look "15 years old, completely naked"
     manga character variant remove --id shion --variant 15_nude
+    manga character ref generate --id shion [--variant 15_nude] [--dry-run]
+    manga character ref set --id shion [--variant 15_nude] --file ref.png
+    manga character ref clear --id shion [--variant 15_nude]
+    manga character ref list
     manga page new [--title 标题] [--blank]     默认给一个整页框，排版自己定
     manga page list
     manga page show --page N [--summary]
     manga page set  --page N --file patch.json   items 按 id 合并
+    manga page cast list|add|remove --page N [--ref ID] [--variant V]   本页角色（独立于角色框）
     manga page delete --page N
 
   出图
     manga compile --page N                       打印 Moss JSON 与校验
-    manga render  --page N [--seed S] [--steps N] [--dry-run]
+    manga render  --page N [--seed S] [--steps N] [--dry-run] [--no-ref]
     manga edit    --page N --prompt "把左上角气泡的尾巴删掉" [--seed S] [--dry-run]
     manga changes [--since N] | manga ack
 

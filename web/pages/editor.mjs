@@ -879,7 +879,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
               onBack=${() => setSelection(null)}
               onCopy=${copySelected}
             />`
-          : html`<${PagePanel} page=${page} mutate=${mutate} setSelection=${select} characters=${characters} />`}</div>
+          : html`<${PagePanel} slug=${projectId} page=${page} mutate=${mutate} setSelection=${select} characters=${characters} />`}</div>
     </aside>
 
     ${showExport

@@ -26,6 +26,7 @@ manga doctor [--json] [--fresh] [--no-update]
   "archive": "C:\\Users\\me\\.moss-manga",
   "comfy": { "url": "http://127.0.0.1:8188", "reachable": true, "version": "0.3.x", "checkpoints": 14, "loras": 30 },
   "workflow": { "name": "default.json", "ok": true, "params": ["prompt", "seed", "width", "height", "steps", "cfg", "ckpt"] },
+  "snapref": { "name": "snapref.json", "ok": true, "params": ["prompt", "enable_snapref", "reference_1"], "missing": [], "node": true, "adapters": ["snapref_moss_v4.safetensors"], "installUrl": "https://hf-mirror.com/0ppxnhximxr/SnapRef-Moss-v4" },
   "edit": { "name": "edit.json", "ok": true, "params": ["image", "prompt"], "missing": [] },
   "ckpt": "moss_v1.safetensors",
   "projects": 2,
@@ -40,7 +41,7 @@ manga doctor [--json] [--fresh] [--no-update]
 }
 ```
 
-`configured` 为 false 时看 `problems`，一条一条解决。`edit` 是修图工作流：没配就一直是 `{"name": ""}`，不算问题；配了但文件缺失或缺 `{{prompt}}`/`{{image}}` 才算问题。
+`configured` 为 false 时看 `problems`，一条一条解决。`edit` 是修图工作流：没配就一直是 `{"name": ""}`，不算问题；配了但文件缺失或缺 `{{prompt}}`/`{{image}}` 才算问题。`snapref` 是人物参考（SnapRef）工作流：没配不算问题（但会提示推荐安装链接）；配了就要检查文件、`{{enable_snapref}}`/`{{reference_1}}` 占位符、ComfyUI 的 `SnapRefMoss` 节点与 adapter。
 
 `update` 是**只读**的版本自查：拉一次远端仓库的 `package.json`，只比 `version` 那一行，不跑 git、不碰工作区。人话就一行：
 
@@ -60,17 +61,17 @@ manga doctor [--json] [--fresh] [--no-update]
 ## init / config / workflow
 
 ```bash
-manga init [--comfy URL] [--ckpt 文件名] [--workflow 文件] [--archive 路径]
+manga init [--comfy URL] [--ckpt 文件名] [--workflow 文件] [--snapref 文件] [--archive 路径]
 manga config get [点号路径]
 manga config set 键=值 [键=值...]
 manga workflow path                    # 打印配置根与工作流目录
-manga workflow save <文件> [--name default.json] [--no-activate]
-manga workflow check [--name default.json]
+manga workflow save <文件> [--name default.json] [--as snapref] [--no-activate]
+manga workflow check [--name default.json | --snapref]
 manga workflow list
 manga workflow show [--name default.json]
 ```
 
-`workflow save` 只做两件事：校验是 API 格式、复制到 `config/workflows/<name>`，然后报告占位符情况。**它不改你的文件**——`{{prompt}}` / `{{width}}` / `{{height}}` 这些由调用方（AI）读懂 JSON 后自己写进文件。保存后默认把它设为当前生图工作流；加 `--no-activate` 只存不切（导修图工作流时必须加）。
+`workflow save` 只做两件事：校验是 API 格式、复制到 `config/workflows/<name>`，然后报告占位符情况。**它不改你的文件**——`{{prompt}}` / `{{width}}` / `{{height}}` 这些由调用方（AI）读懂 JSON 后自己写进文件。保存后默认把它设为当前生图工作流；加 `--no-activate` 只存不切（导修图工作流时必须加）。带 SnapRef 占位符 / `SnapRefMoss` 节点的工作流会被认作 SnapRef 工作流，自动设到 `config.snapref.name`；也可以显式加 `--as snapref`。
 
 `workflow check` 的输出：
 
@@ -99,7 +100,8 @@ manga workflow show [--name default.json]
 | `defaults.steps` `defaults.cfg` `defaults.sampler` `defaults.scheduler` | 出图参数 |
 | `defaults.negative` | 负面提示词 |
 | `defaults.lora` | 默认 LoRA，形如 `<lora:名字:0.7>` |
-| `workflow.name` | 当前生图工作流文件名 |
+| `workflow.name` | 当前普通生图工作流文件名 |
+| `snapref.name` | 人物参考（SnapRef）工作流文件名（可选，推荐；页面有参考图时自动用它） |
 | `edit.name` | 修图工作流文件名（留空 = 不修图，网页不显示修图按钮） |
 | `editable.layout` `editable.text` `editable.bubbleType` `editable.style` | Agent 能不能改这些 |
 | `editable.params.seed` 等 | Agent 能不能改这些参数 |
@@ -109,19 +111,30 @@ manga workflow show [--name default.json]
 ## project
 
 ```bash
-manga project new --name "雨中的便利店" [--canvas 768x1280]
+manga project new --name "雨中的便利店" [--canvas 768x1280] [--style color] [--refs]
+manga project set [--project slug] [--name 名字] [--style color] [--params '{"lora_data":"<lora:...:0.8>"}']
+manga project refs on|off [--project slug]
 manga project list
 manga project show [--project slug]
 manga project delete [--project slug]
 ```
 
-`project new` 返回 slug（ASCII，用于后续所有命令）。中文名只作显示。
+`project new` 返回 slug（ASCII，用于后续所有命令）。中文名只作显示。`--style` 就是项目默认画风（`mono` / `color` / `sketch` / `real` / `3d`，不写跟随全局），和网页项目设置里的「默认画风」是同一个字段；`--refs` 开启人物参考（SnapRef），之后在角色表生成/上传参考图，页面渲染时会自动带上；之后可以用 `project refs on|off` 或在网页项目设置里开关。旧项目没有 `useRefs` 字段时按启用处理。
+
+`project set` 修改已有项目的名称、默认画风或**项目级工作流参数**。`--params`（也接受以 `{` 开头的 `--config` JSON）接收一个 JSON 对象，合并进项目 `params`，用来覆盖当前工作流的占位符参数——例如 LoRA 组合就是工作流参数 `lora_data`，不是项目专有字段：
+
+```bash
+manga project set --project slug --params '{"lora_data":"<lora:moss_hgk_style_v1_:0.40><lora:...>"}'
+manga project set --project slug --params '{"lora_data":null}'   # 清除覆盖，回退到全局 params
+```
+
+网页里对应路径是「项目 → 项目设置 → 模型设置」；参数列表由工作流占位符自动生成。
 
 ---
 
 ## character
 
-角色的外貌只写一次，存在 `project.json` 的 `characters` 里；页面上用 `{"type":"character","ref":"<id>","variant":"<变种>"}` 引用。
+角色的外貌只写一次，存在 `project.json` 的 `characters` 里；本页有哪些角色 / 变种由页面 `cast` 单独配置，和角色框无关。
 
 一个角色 = **基础外貌**（脸、发型、肤色、体型基准）+ **任意多个变种**（年龄阶段、服装、裸体、道具）。
 换装换状态就加变种，不要新建角色。
@@ -135,27 +148,43 @@ manga character remove --id reina
 manga character variant list --id reina
 manga character variant set --id reina --variant 15_nude --name "NUDE 15" [--note "15 岁、裸体"] --look "15 years old, completely naked"
 manga character variant remove --id reina --variant 15_nude
+
+manga character ref list
+manga character ref generate --id reina [--variant 15_nude] [--seed S] [--dry-run]
+manga character ref set --id reina [--variant 15_nude] --file ./ref.png [--note "备注"]
+manga character ref clear --id reina [--variant 15_nude]
 ```
+
+- 已知动漫 / 游戏角色 tag 直接写进 `--look`，没有单独的 tag 字段
+- `character ref generate --id X`：用当前普通工作流 + Layout JSON 生成基础参考人设图（放大半身 + 三视图），风格跟随项目默认画风；黑白 / 线稿会自动把颜色词换成明度词；基础图固定裸体，没有内衣选项
+- `character ref generate --id X --variant V`：生成变种人设图；角色已有基础图时自动参考基础图走 SnapRef 工作流，没有基础图时直接用文生图按文字画
+- 变种没有自己的参考图时，页面渲染回退基础图；`ref set` 可以上传现成图片，`ref clear` 清掉引用（图片文件保留在 `images/`）
+- 渲染时如果本页有可用的角色参考图，会自动切到 `config.snapref.name` 工作流并上传参考图；`manga render --no-ref` 可临时关闭参考图做对比
 
 - `--id` / `--variant` 只允许 ASCII，页面上用它们（网页里自动生成，不用手填）
 - `--look` 是英文；**不要写汉字名**，汉字会被模型画到画面上
 - `--note` 是中文备注，只给人看，不进提示词
 - 变种的 `--look` 是**差分**，拼在基础外貌后面；`--name` 是进提示词的英文短标，角色表显示成 `Reina (NUDE 15)`
 - 变种顺序 = 默认值顺序，**第一个是默认变种**
-- 角色格里的文案由你自己写在 `desc` 里；summary 末尾会自动追加 `CHARACTERS IN THIS PAGE:`，外貌只在那里面出现一次
+- 角色框里的文案由你自己写在 `desc` 里；summary 末尾会自动追加 `CHARACTERS IN THIS PAGE:`（来自页面 `cast`），外貌只在那里面出现一次
 - `character list` 输出四列：`id` / 名字（进提示词）/ 中文备注 / 英文外貌，变种缩进列在所属角色下面；`variant list` 同理
 - 改基础外貌（`set`）不传 `--name` 时保留原来的名字，不会被打回 `id`
 
-页面上用 `page add-character` 加人（也可以走网页里的「本页角色」勾选）：
+本页角色（`page.cast`）是页面级独立配置，**不受角色框绑定**；添加后会进入页面提示词的角色表，并在渲染时按变种自动带参考图：
+
+```bash
+manga page cast list --page 12
+manga page cast add --page 12 --ref shion [--variant 15_nude]
+manga page cast remove --page 12 --ref shion
+```
+
+- 不写 `--variant` 而角色有变种时，自动用第一个
+- 网页右栏「本页角色」勾选角色并选变种，hover 会显示对应参考图
+- 角色框（`type: "character"`）仍然可用 `page add-character` 放到具体位置，但不会自动进本页角色表：
 
 ```bash
 manga page add-character --page 12 --ref shion [--variant 15_nude] [--bbox 40,900,300,1240] [--desc "CHARACTER TWO - HIKARI (NUDE 15), inside PANEL ONE only, kneeling"]
 ```
-
-- 一次只加一个；同一角色同一页可以加多次（远景 + 特写）
-- 不写 `--variant` 而角色有变种时，自动用第一个，并在回执里说明
-- `--desc` 是这一格的完整画面（编号 + 名字 + 位置 + 姿势），不写就不出图
-- 只有这一个镜头特殊（受伤、湿发、换了临时造型）→ 别建变种，在网页里把这一格的「角色信息位置」选成 `当前 Item`（或 `两者都加`），外貌会自动拼进这一格，`desc` 只写姿势和这份特例
 
 ---
 
@@ -167,6 +196,7 @@ manga page list
 manga page show --page 3 [--summary]
 manga page set  --page 3 --file patch.json
 manga page set  --page 3 --patch '{"title":"车厢"}'
+manga page cast list|add|remove --page 3 [--ref ID] [--variant V]   # 本页角色（独立于角色框）
 manga page set  --page 3 --file patch.json    # items 按 id 合并
 manga page delete --page 3
 ```
@@ -201,7 +231,7 @@ manga compile --page 3 [--json]
 ## render
 
 ```bash
-manga render --page 3 [--seed 123] [--steps 20] [--cfg 5] [--dry-run] [--json]
+manga render --page 3 [--seed 123] [--steps 20] [--cfg 5] [--dry-run] [--no-ref] [--json]
 ```
 
 ```json
@@ -215,7 +245,9 @@ manga render --page 3 [--seed 123] [--steps 20] [--cfg 5] [--dry-run] [--json]
 }
 ```
 
-- `--dry-run` 只返回「会发给 ComfyUI 的完整图」，不提交。
+- `--dry-run` 只返回「会发给 ComfyUI 的完整图」，不提交；返回里会带 `snapref`（用了哪些参考图、模式、强度）和 `warnings`（例如同页多版本变种、角色缺参考图）。
+- `--no-ref`：临时关闭人物参考，强制走普通工作流（用于对比效果）。
+- 走人物参考时返回和版本记录都会带 `snapref` 快照；`versions/<id>.json` 也保留一份。
 - 失败时 `{ "ok": false, "code": "render", "error": "..." }`。
 - 同一页连续渲染会各存一版历史，不覆盖。
 - 开着预览网页时，CLI 会**在开跑前先播报**（POST /api/tasks/external），所以网页浮窗里**一开始就能看到「生成中…」**（标「外部」），出完自动变「完成 · vXXX」并刷新对应页面。
