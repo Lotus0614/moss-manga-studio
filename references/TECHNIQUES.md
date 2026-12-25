@@ -1,65 +1,66 @@
-# 漫画技巧
+# 漫画生成技巧
 
-**「怎么画才对」的全集**：分镜、版式、提示词写法、出错怎么救。
-格式与字段值查 `FORMAT.md`，命令查 `CLI.md`，成人向另读 `R18-MANGA.md`。
+**「怎么画、为什么这样画、画出来不对怎么救」**：分镜、版式、提示词写法与排查。
 
-整理自 MOSS 官方《漫画生成技巧》，按本项目的能力做了调整，并补进了实画踩过的坑。
-
----
-
-## 0. 一页的思考顺序
-
-按这个顺序想，别跳步。跳步的典型后果是「格子排好了但没剧情」或「剧情想清楚了但画不出来」。
-
-1. **这页推进什么**：一句剧情，必须有信息增量
-2. **分几格**：一大配两三小，别铺满方块（见 §7）
-3. **`scene` 写什么**：`<|background_setting|>` + `<|layout|>`（见 §3）
-4. **每格 `desc` 写什么**：三段分工，一格一件事（见 §4）
-5. **画出来不对**：先想「能不能加个格子钉住」，再想改词（见 §6、§14）
+格式与字段值查 `FORMAT.md`，命令查 `CLI.md`，成人向内容另读 `R18-MANGA.md`。
+本文件只讲方法与原理，不规定页面的格数、气泡数或固定风格；具体取舍按叙事需要和项目约定决定。
 
 ---
 
-## 1. 尺寸
+## 1. 叙事与台词
 
-画布尺寸不固定，按用途挑；宽高都必须是 16 的倍数，换尺寸后坐标范围随之变化。
+> **写完一页的台词后，用「第一次看到这段的人」的视角重新读一遍，确认不会看不懂。**
+>
+> 如果用户反复提出剧情逻辑问题：当前上下文里往往已经装着剧情设定，容易下意识替角色补全逻辑漏洞。为了避免这种先入为主，可以**另开一个子 Agent**，只给它这一页（或相关页面）的分镜、台词和必要前情，让它以第一次阅读的读者视角检查：
+>
+> - 前因后果是否交代清楚，有没有跳跃
+> - 规则、惩罚、动机、关键道具的来源是否提前说明
+> - 人物的反应是否符合处境，有没有读者会误解的地方
 
-| 用途               | 尺寸                        | 面积           | 说明                       |
-| ------------------ | --------------------------- | -------------- | -------------------------- |
-| 快速试稿、单格少字 | 768 × 1280                  | 约 1.0MP       | 出图快，小字容易糊         |
-| 常规连载页         | 1024 × 1536                 | 约 1.5MP       | 密排中文台词的起点         |
-| 文字密集页         | 1152 × 1920                 | 约 2.2MP       | 一页十几条对白、要小字清晰 |
-| 方图 / 横版        | 1024 × 1024 / 1536 × 1024 | 约 1.0 / 1.6MP | 单页插图、跨页             |
-
-**字越多、字号越小，越要往上加分辨率**——低分辨率下 `text` 那层会被 VAE 解码糊掉。
-四边留 8–16px 安全边，只有出血格向外越界。跨页时另开一页，不建议加长画布。
-
----
-
-## 2. 阅读顺序与视线
-
-固定 **右 → 左、上 → 下**：同一横带内先右后左，再往下。这句话 summary 会自动写入，不用手写。
-
-排版时按这个顺序安排视线落点：右上第一格 → 同一横带往左 → 下一带。
-
-**连续的两格优先上下排。**左右并排时模型有很高概率把先后画反，能用上下解决就别用左右。
+- **台词把剧情讲清楚**：前因后果、规则、动机、关键道具的来源，尽量在发生之前或当格交代，避免依赖读者自行猜测的跳跃。发现逻辑缺口时，优先用画面或角色台词补上，而不是在页面外解释。
+- **贴合现实心理**：角色按自己的处境、性格和关系说话行事；口是心非、嘴硬、自我辩解都是常见且真实的反应。
+- **小吐槽与幽默**：允许角色内心吐槽、互相拆台、反差萌（例如表面冷淡、内心慌乱），让幽默服务于性格和情境，而不是压过因果逻辑。
+- **表情漫画化**：可以适度使用瞪圆眼、井字青筋、蒸汽、冷汗、O 型嘴、心形瞳等漫画符号强化情绪；夸张程度随场景的严肃或搞笑程度调整。
+- **画面密度与背景**：把详细环境留给交代地点或气氛的格子，其余人物格用简单背景或纯白；背景中不必要的人员和器材容易干扰主体，除非剧情需要。
 
 ---
 
-## 3. 页面提示词的结构（`scene`）
+## 2. 尺寸
 
-`scene` 不是随手一段散文，而是**带结构标签的两段**。模型按标签读，缺一段等于没写。
+- **画布尺寸是项目级设置**：创建项目时确定（`--canvas WxH`，宽高均为 16 的倍数），同一项目的所有页面共用，不随单页内容变化。
+- **默认尺寸为 896×1152**（竖版）。需要更大画布时在建项目时指定（例如 1152×1920），或在项目设置中统一调整。
+- 画布越大，竖排文字和细碎细节越清晰，但生成时间和显存占用也越高；文字较多或细节密集的项目适合更大的画布。
+- 四边通常预留 8–16px 安全边；出血格可以越出画布，其余形状越界会被裁切并在 `compile` 时提示。
+- 跨页、长条页建议另开页面处理，不依赖极端加长单个画布。
+
+---
+
+## 3. 阅读顺序与排版方向
+
+- 阅读顺序由项目设定，常见两种：
+  - **日本漫画风格**：右 → 左、竖排（`reading: "rtl"`、`vertical: true`）
+  - **普通漫画分格**：左 → 右、横排（`reading: "ltr"`、`vertical: false`）
+- 由用户在开工时选定（见 `AGENTS.md` 第 0 步），页面字段与项目默认值按所选方向填写。
+- 编写 `scene` 的 `layout` 和给 `PANEL` 编号时，按所选阅读方向安排先后；summary 会按页面设置写入阅读顺序。
+- 左右并排的两格，建议在 `desc` 里写明「哪格在右、哪格在左」以及对应内容，可降低模型把两格先后画反的概率。
+
+---
+
+## 4. 页面提示词的结构（`scene`）
+
+`scene` 是带结构标签的两段，模型按标签读取：
 
 ```
 <|background_setting|>
-没有背景就直说：the whole page is plain white paper, no scenery, no walls, no floor.
-有背景就写地点、时间、光。
+没有背景就直接说明：the whole page is plain white paper, no scenery, no walls, no floor.
+有背景就写地点、时间、光线。
 <|/background_setting|>
 <|layout|>
-LAYOUT AND STORY: 每格一句话，只写「第几格、在页面什么位置、这一格是什么」。
+LAYOUT AND STORY: 每格一句话，只写「第几格、在页面什么位置、这一格表现什么」。
 <|/layout|>
 ```
 
-角色表由编译器自动追加，**不要手写**：
+角色表由编译器自动追加，不需要手写：
 
 ```
 <|character_list|>
@@ -71,144 +72,83 @@ CHARACTERS IN THIS PAGE (each one appears only inside its own box):
 
 要点：
 
-- `layout` **只写位置和内容**，一句话一格：`PANEL ONE is the large panel across the TOP of the page which showing multiple views of CHARACTER ONE.`
-  人物的姿势、衣服、表情**不在这里写**——那是 character 格子的事
-- 不写 `SETTING:` / `LAYOUT:` / `STORY:` 三段式前缀（旧写法，已弃用），也不写阅读顺序、不写「谁是谁」的备注
-- `summaryCaption` 留空。填了它，`layout`、角色表、text lock 全部失效
+- `layout` 只写位置和内容，人物姿势、服装、表情留给对应的 `character` 项。
+- 不使用 `SETTING:` / `LAYOUT:` / `STORY:` 三段式前缀（旧格式）。
+- `summaryCaption` 保持为空；填写后 `layout`、角色表和文字锁都会失效。
 
-### 示例：一页两格，同格双视角
-
-`proj-m45jin` 第 3 页。整页没有背景，上面一格放两个视角，下面一格是侧视，男人的上半身破格压到上一格。
+### 简单示例
 
 ```jsonc
-// scene：两段标签，layout 里一格一句话
-"scene": "<|background_setting|>no background at all — the whole page is plain
-          white paper, no scenery, no walls, no floor.\n<|/background_setting|>\n
-          <|layout|>\nLAYOUT AND STORY: PANEL ONE is the large panel across the TOP
-          of the page which showing multiple views of CHARACTER ONE. PANEL TWO is
-          the large panel across the BOTTOM of the page which showing a sex by
-          CHARACTER ONE AND CHARACTER TWO.\n<|/layout|>"
+// scene：两段标签
+"scene": "<|background_setting|>A quiet classroom in the afternoon, warm sunlight through the windows.<|/background_setting|>\n<|layout|>\nLAYOUT AND STORY: PANEL ONE is the large panel across the page showing a girl standing by the window.\n<|/layout|>"
 
-// 面板：只写位置 + 是什么，短、上 tag
-{ "type": "panel", "id": "pn_split", "bbox": [8, 8, 888, 748],
-  "desc": "PANEL ONE, top large panel, 1girl, multiple views, showing two states
-           of CHARACTER - RIN" }
+// panel：位置 + 环境
+{ "type": "panel", "id": "pn_one", "bbox": [8, 8, 888, 1144],
+  "desc": "PANEL ONE, the large panel across the page, a quiet classroom in the afternoon, warm sunlight through the windows, medium shot" }
 
-{ "type": "panel", "id": "pn_act", "bbox": [8, 764, 884, 1128],
-  "desc": "PANEL TWO, bottom large panel, sex, sex from behind, doggy style,
-           side view, full body, 1girl 1boy, nude, motion lines,
-           plain white background. the character breaks out of the PANEL TWO." }
+// character：只写位置与姿势
+{ "type": "character", "id": "ch_one", "ref": "rin", "bbox": [180, 200, 720, 1120],
+  "desc": "CHARACTER ONE - RIN, inside PANEL ONE only, waist-up, standing by the window" }
 
-// 人物：一个位置一个框。上一格的两个视角 = 两个框，不写 left / right
-{ "type": "character", "id": "ch_face", "ref": "rin", "bbox": [472, 84, 872, 624],
-  "desc": "close-up shot, focus on her face, ahegao, sweat, heavy breathing" }
-
-{ "type": "character", "id": "ch_lower", "ref": "rin", "bbox": [68, 52, 636, 676],
-  "desc": "close-up shot, focus on her pussy, cum in pussy, sweat, lower body" }
-
-{ "type": "character", "id": "ch_act", "ref": "rin", "bbox": [24, 636, 736, 1128],
-  "desc": "in the PANEL TWO" }
-
-{ "type": "character", "id": "ch_souta", "ref": "souta", "bbox": [412, 548, 880, 1120],
-  "desc": "in the PANEL TWO and broken out to the PANEL ONE" }
+// bubble：位置 + 谁说的
+{ "type": "bubble", "id": "bb_one", "bbox": [760, 60, 860, 340], "kind": "speech",
+  "text": "……又在发呆。",
+  "desc": "in the RIGHT EDGE of PANEL ONE, SPOKEN BY CHARACTER ONE - RIN" }
 ```
 
-编译后的 summary 长这样——角色表是编译器加的，自动带着 `<|character_list|>`：
+### 黑白页：避免出现颜色词
 
-```
-<|background_setting|>no background at all — …<|/background_setting|>
-<|layout|>LAYOUT AND STORY: PANEL ONE is the large panel…<|/layout|>
+`style` 为 `mono` 时，`scene`、`desc` 和角色 `look` 中避免颜色词，改用明暗描述：
 
-<|character_list|>
-CHARACTERS IN THIS PAGE (each one appears only inside its own box):
-- CHARACTER ONE - RIN: …
-- CHARACTER TWO - SOUTA: …
-<|/character_list|>
-```
-
-注意三件事：
-
-1. 两个视角靠 `bbox` 分左右，desc 里**不写 left / right**
-2. 人物的 desc 可以短到 `in the PANEL TWO`——外貌在角色表里，姿势前面那个框已经给过
-3. 破格只写 `broken out to the PANEL ONE`，越界多少由 `bbox` 决定
-
-### 黑白页：一个颜色词都别写
-
-`style` 是 `mono` 时，`scene`、每格 `desc`、角色 `look` 里都不要出现颜色词，换成深／浅：
-
-| 别写 | 改成 |
+| 不写 | 改写 |
 | --- | --- |
 | `red armband`、`gold buttons` | `dark armband`、`bright buttons` |
 | `golden afternoon light`、`warm sunset` | `strong backlight`、`steep shadows` |
 | `chestnut hair`、`blue eyes` | `dark hair`、`dark eyes` |
 
-`black ink`、`white lather` 这类是说明度的，留着。
+`black ink`、`white lather` 这类本身描述明暗的词可以保留。
 
 ---
 
-## 4. `desc` 三段分工
+## 5. `desc` 三段分工
 
-一页出问题，九成是这三段写重了。
-
-| 写在 | 写什么 | 不要写 |
+| 写在 | 写什么 | 不写 |
 | --- | --- | --- |
-| `panel.desc` | `PANEL n` + 方位 + **房间、道具、光、机位、danbooru tag** | 人物长相、衣服、表情（**特写格除外**：手、腕、皮肤这种没有 character 项的格子才写） |
-| `character.desc` | 一句：`CHARACTER ONE - SHION, inside PANEL ONE only, 姿势` | 外貌（在角色表里）、解释句（「这是她唯一一次出现」会被画出来） |
-| `bubble.desc` | 位置 + 谁说的：`in the TOP LEFT of PANEL ONE, SPOKEN BY CHARACTER TWO - TOUMA` | 不要重复气泡形状，`kind` 已经给了 |
+| `panel.desc` | `PANEL n` + 方位 + 房间、道具、光线、机位、景别、danbooru tag | 人物长相、衣服、表情（纯道具/局部特写格除外） |
+| `character.desc` | `CHARACTER ONE - NAME, inside PANEL ONE only, 位置与姿势` | 外貌（已在角色表中）、解释性句子 |
+| `bubble.desc` | 位置 + 谁说的：`in the TOP LEFT of PANEL ONE, SPOKEN BY CHARACTER TWO - NAME` | 不重复气泡形状（`kind` 已决定） |
 
-三条硬规矩：
+要点：
 
-1. **同一个人只能在一处描述。**`panel.desc` 和 `character.desc` 各写一遍 → 模型画两份。
-   （实画里出现过「一格画成三个人」「画出两个灰西装男」，都是这个原因。）
-2. **文字里的方位必须和 `bbox` 一致。**desc 说 `at the LEFT`，bbox 就得在左半边。
-3. **人物 `bbox` 收紧到 150–300px 宽**，别占满整格。占太宽，模型会往空处再塞一个人。
+1. **同一属性尽量只写在一处**：`panel.desc` 和 `character.desc` 重复描述人物特征，容易让模型多画一个人。
+2. **文字方位与 `bbox` 保持一致**：`desc` 写 `at the LEFT`，`bbox` 就应位于左半边。
+3. 人物 `bbox` 收紧到 150–300px 宽通常更利于控制画面，过宽时模型可能往空处再补一个人。
 
 ---
 
-## 5. 编号与方位
+## 6. 编号与方位
 
-编译器**不算版式**：不排面板名次、不判断文字落在哪一格、不描述九宫格方位。全写在 `desc` 里。
+编译器不参与版式设计：不排面板名次、不判断文字落在哪一格，也不推导方位关系，全部写在 `desc` 里。
 
 ### 编号
 
-- 编号必须有，写英文单词：`PANEL ONE`、`PANEL TWO`
-- 一页之内**连续、不重复**；增删格子后自己重排
-- 编号后面接方位与横竖，最后才写画面
+- 编号使用英文单词：`PANEL ONE`、`PANEL TWO`
+- 同一页内连续、不重复；增删格子后同步重排
+- 编号后接方位与形状，再写画面内容
 
 ```
 PANEL ONE, the tall panel across the FULL WIDTH at the TOP of the page — a dark study at night…
-PANEL TWO, the RIGHT panel of the middle row, to the RIGHT of PANEL THREE — close up of her face…
-PANEL THREE, a small inset stuck onto the BOTTOM LEFT corner of PANEL ONE — the corridor outside…
+PANEL TWO, the RIGHT panel of the middle row, to the RIGHT of PANEL THREE — close-up of her face…
+PANEL THREE, a small inset at the BOTTOM LEFT corner of PANEL ONE — the corridor outside…
 ```
 
 ### 方位
 
-位置不套固定格式，`the tall panel across the full width`、`the RIGHT panel of the middle row`、
-`a small inset stuck onto the TOP LEFT corner of PANEL ONE` 都行。但**第几格、在哪、和别的格什么关系**
-要一眼读得出来。
+位置写法不必固定套路，`the tall panel across the full width`、`the RIGHT panel of the middle row`、`a small inset at the TOP LEFT corner of PANEL ONE` 都可以；关键是**第几格、在哪、与其他格的关系**一眼可辨。
 
-左右并排的两格一定要写出「右格是谁、左格是谁」，只说内容模型很容易把先后画反。
+### 多视角的左右
 
-### 多视角不要写 left / right
-
-- 同一格里要放两个视角，不靠文字说左右，靠**两个 character 格子各自的位置**：一个框放左半边、一个框放右半边
-- 写 `left` / `right` 反而容易和「并排两格的左右」「破格方向」打架，模型分不清你说的是格子里的左右还是页面上的左右
-- 位置永远由 `bbox` 决定，文字只描述框里是什么
-
----
-
-## 6. 先加格子，再改词
-
-一页画不对，九成不是词不够，是**格子不够**。
-
-- **人物一多就拆框**：画面里有两个以上的人、位置又固定，就给每个人一个 `character` 格子。
-  加了之后 `panel` 的 desc 只写背景和大意，人物细节全部交给 character 格
-- **`panel.desc` 尽量短**，能上 danbooru tag 就上 tag：`1girl 1boy, nude, doggy style, side view, motion lines`
-- **画出来一直不对，先想「能不能加一个格子把它钉住」**，而不是把提示词写得更长更绕。
-  长句里的从属关系模型读不懂，只会抓几个词乱放
-- 同一个位置反复画错，就是少了格子，不是词不够
-
-这条规律的另一面：**提示词写长 ≠ 画得准**。要控制的东西多到一个阈值以上，就该拆成第二个 `character` 项。
+同一格内放多个视角时，优先用两个 `character` 框各自的 `bbox` 区分左右；在文字里混用 `left` / `right` 容易与页面方位或破框方向混淆。位置主要由 `bbox` 决定，文字描述框内是什么。
 
 ---
 
@@ -216,319 +156,234 @@ PANEL THREE, a small inset stuck onto the BOTTOM LEFT corner of PANEL ONE — th
 
 ### 格子形态与用途
 
-| 形态 | 值 | 用途 |
-| --- | --- | --- |
-| 矩形 | `rect` | 叙事主力 |
-| 出血 | `bleed-*` | 冲击、满版。**人物顶到纸边**，自动没有边框 |
-| 斜切 | `slant-top` `slant-side` | 速度、错落，一页一两处 |
-| 圆形 | `circle` | 回忆、聚光、特写框 |
-| 无边框 | `frame: none` | 画面自己分割，靠内容和留白分格 |
+| 形态 | 值 / 写法 | 作用 | 提示词示例 |
+| --- | --- | --- | --- |
+| 普通矩形 | `rect` | 叙事主力 | `rectangular panel with straight edges` |
+| 出血 | `bleed-top` `bleed-bottom` `bleed-left` `bleed-right` `bleed-all` | 冲击、满版、人物顶到纸边 | `panel bleeding off the edge of the page, no border` |
+| 斜切 | `slant-top` `slant-side` | 速度、错落 | `panel with a slanted top edge cutting diagonally` |
+| 无边框 | `frame: none` | 画面自己分割，靠构图和留白分格 | `no border, artwork fills the panel edge to edge` |
+| 破框（人物越界） | 见下 | 突出人物、打破格线 | 见下 |
+| 人物 overlay | 人物不在任何格子中，直接压在所有格子上层 | 全页视觉中心 | `One LARGE figure of S is drawn ON TOP of the panels, overlapping their borders.` |
 
-**不要铺满方块格子。**一页全是等大的矩形方块是最典型的平庸版式；要么大格子，要么小格子，
-大小差要拉开，中间穿插一两条横带或斜切。
+### 版式设计
+
+- **大小对比**：大格与小格并置比等大方格更有节奏；大格承载主视觉或关键动作，小格承载对白、反应或过渡。
+- **不对称与错落**：横带、窄竖格、偏置分栏、斜切、出血可以打破规整感；一页里用几种元素即可，过多会显乱。
+- **结构变化**：相似的版式骨架连续多页使用容易显得单调，可以按情节和情绪更换结构（例如主格位置、分栏方向、横竖对比）。
+- **情绪匹配**：抒情、紧张或高潮场景可用大格、留白或满版；信息密集的对话段适合拆成多个中小格。
+- **留白**：空白也是版面的一部分，可用于放缓节奏或在顶部/角落放标题字（`native` 写标题文字，如 `Ornate stylized manga title logo in bold typography`）。
 
 ### 出血
 
-出血格可以超出画布，人物顶满三边，是「一页一张大图」的主要手段。满版页用 `bleed-all`。
+出血格可以超出画布，人物或背景顶满边缘，是制造「一页一张大图」效果的主要手段；整页满版使用 `bleed-all`。
 
 ### 破框
 
-破框 = **人物压到相邻那一格**：把他的 `bbox` 越过自己格的格线 100–220px，伸进旁边那格的画面里，
-`desc` 写 `broken out to the PANEL ONE` 之类的短语，模型就会把他的身体画在邻格之上、格线从他身后过。
+破框指**人物压到相邻那一格**：不是格子出血，也不是冲到空白纸上（那块纸本来就没内容）。
 
-前提：相邻那格是**同一个场景**。头发、腿、手臂、肩背都行。
+写成独立的 `character` 项，`bbox` 故意越过格线约 100–220px，`desc` 写 `in the PANEL TWO and broken out to the PANEL ONE` 之类的短语，模型就会把他的身体画在邻格之上、格线从他身后过。
+
+前提：相邻那格是**同一个场景**。头发、腿、手臂、肩背都行；破框太多容易让画面分散，通常作为点缀。
 
 ```jsonc
-// 上格 8–748，人物从 548 起 → 越过格线 216px，压进上一格
+// 上格从 y=8 开始，人物框从 y=548 起 → 越过格线进入上一格
 { "type": "character", "id": "ch_souta", "ref": "souta", "bbox": [412, 548, 880, 1120],
   "desc": "in the PANEL TWO and broken out to the PANEL ONE" }
 ```
 
-### 留白放标题
+### 嵌格（inset）
 
-页面顶部或斜角留白处放一个 `native` 写标题字（`Ornate stylized manga title logo in bold typography`），
-比让模型自己找地方塞字稳。
+嵌格是叠在主格之上的小格，作为**第二个时空的窗口**，而不是放大镜——大图里已经有的东西（脸、手、身体局部）不必再开嵌格去特写，那一格等于白占地方。
 
-### 多格页面的硬规则
+两个常见用途：
 
-违反这几条时最典型的失败是「多画一颗头」和「人物跨格」：
+- 大图展示进行中的动作，嵌格展示稍后的状态或另一个视角（例如大格是背影，嵌格给正面视角）。
+- 大格承担环境或主视觉，嵌格负责交代剧情；也可以有一连串两到四个嵌格讲故事。
 
-1. **局部特写用原生项**：眼睛、嘴唇、手、衣褶、招牌这类放大格写成 `native`（`label: text` 或 `label: object`），
-   `caption` 开头写 `Extreme close-up inset showing ONLY the …`。任何 `label: character` 的格子都会被当成
-   「这里要画一个人」，特写格里就会长出多余的头
-2. **两个人就两个框**：同格双人拆成两个 `character` 项，两个 `bbox` 的 X 之间留 30–140px 空档，
-   `desc` 写 `standing far apart on opposite ends of the panel`；写进同一个框会画成肩贴肩
-3. **并排小格对齐上边界**：左右并列的两格，`bbox` 的 `y1` 取同一个值，否则其中一格的人会半截身子跨进旁边那格
-4. **小格用半身景别**：一页 6–7 格时，小格的 `desc` 写 `waist-up medium shot` 或 `thigh-up medium shot`，
-   不要写 `full body`，否则人物被压成四头身
-5. **人物占比要够**：主格人物顶满 70–90%，镜头贴在脸/上半身/局部。中远景全身只留给「交代地点」那一格
+写法与要点：
 
----
+- 在 `panel` 的 `desc` 中说明 `a small inset panel lying on top of PANEL ONE at its upper right, framed by a thin black border`。
+- 尺寸不要太小气：约 256×350 起较清晰，可以更大；嵌格同样可以放台词气泡，跟普通格一样。
 
-## 8. 节奏
-
-1. **先排节奏再排内容**：格密节奏快，格疏节奏慢，一页留一两处停顿
-2. **动线**靠人物视线、气泡位置、身体朝向牵引
-3. **右侧写「发生」、左侧写「反应」**，符合日漫阅读习惯
-4. **斜切与梯形只做点缀**，一页一两处
-5. **不要惜字如金、不要打哑谜、不要文青病。**剧情必须靠旁白、对话、分镜交代清楚——
-   要让第一次看这部漫画的人能读懂。「暗示」和「留白」在单页漫画里读不出来，那是连载长篇的特权
-6. **每页必须有信息增量**：一页结束后，读者要知道的新事实至少一件。连续多页只重复同一个状态＝灌水
-
----
-
-## 9. 语序：先光后物
-
-文本编码器是单向的：**写在后面的词影响不到前面的词**。
-
-同一段 `desc` 里，前面把光影和色温定死，后面的衣物、皮肤才会跟着变色。反过来先写
-`white shirt`、末尾才补 `lit only by a green neon tube`，只有灯管会变绿，衬衫和脸还是暖白平光。
-
-所以按这个顺序写：
-
-1. **镜头与光**：`low-angle shot in a dim corridor, lit only by one cool green fluorescent tube`
-2. **人物与环境**：谁、穿什么、房间长什么样
-3. **动态与表情**：这一格在做什么
-4. **收尾约束**：`no text other than the given lettering` 之类的否定句放最后
-
-多角色同页还有一条连带效应：**第一段描述的角色会给后面所有人定调**（人种骨相、年龄感、整体色调）。
-所以主角写第一段，第二个角色开头写反特征切断它：
-
-```
-In sharp contrast, the girl on the right has NO glasses and spotless skin with zero freckles.
+```jsonc
+{ "type": "panel", "id": "pn_inset", "bbox": [624, 120, 880, 520], "frame": "thick",
+  "desc": "PANEL TWO, a small inset panel lying on top of PANEL ONE at its upper right, framed by a thin black border." }
 ```
 
-页面的 `summary` 同理：画风 → 格数 → 文字锁 → `scene` → 角色表，顺序不要打乱。
+- 嵌格与主格配合时，可以通过破框让大格的角色伸进嵌格，避免大格人物被遮住。
 
----
+### 同格双视角
 
-## 10. 中文备注（`note`）
+同一格内同时呈现两个机位，共用一个画框、中间不画分割线。常见用法是一格同时给「脸」和「动作/局部」，信息量更高：
 
-- 每个 item 的 `note` 写**中文**，一句话说清「这一格在干什么」：谁在做什么、这格的作用、关键道具
-- `note` **不进提示词**，只给人看；画布上优先显示它。没有备注的格子会把英文提示词铺满，用户看不懂
-- 用户提意见时，**先改 `note` 让人看懂，再改 `desc` 里的具体画面**
-- 只有需要完全接管某一格的提示词时才填 `caption`（填了其他字段全部让位，边框和画风也得自己写清，见 `FORMAT.md`）
-
----
-
-## 11. 人物一致性
-
-只有主角需要跨页一致，所以**只给主角建角色表**（`manga character add`）；路人和背景人物
-直接写在各自格子的 `desc` 里，不必建角色。
-
-### 铁律：没写死的属性，每次都会被重掷
-
-留自由度就是留不一致。查「同一个人画得不一样」，**第一步是把可变量列出来逐条写死，不是加形容词**。
-
-- 没写瞳色 → 这次灰、下次蓝
-- 只写 `long` 不写多长 → 一会儿齐肩一会儿及腰
-- 衣服只写「灰色外套」不写开合与长度 → 版型每次不同
-
-### 同一属性，tag 比长句可靠
-
-模型是按 booru 词条聚权重的，长句里的度量它不读：
-
-| 想表达 | 别写 | 写 |
-| --- | --- | --- |
-| 头发到腰 | `hair reaching the middle of her back` | `long hair` / `very long hair` |
-| 齐肩短发 | `hair cut just below her ears` | `bob cut` |
-| 眼睛颜色 | `her eyes were a cool grey` | `grey eyes` |
-| 磨边裤脚 | `the hem was frayed and uneven` | `frayed hem` |
-
-### 推荐写法：槽位 + tag 钉死
-
-角色表按身体部位分段，**每段一句定性 + 该部位的 tag**，只写看得见的东西。
-一个人拆成两段写：**基础 `look` 只放不变量**，**`Clothes` 那一段单独做变种**。
-
-```text
-基础 look（永远不变，一个人只有一份）
-[age]-year-old woman.
-Hair: long hair, straight hair, silver hair, blunt bangs - centre part, past the waist.
-Eyes: narrow eyes, grey eyes, thin eyebrows.
-Skin: pale skin, mole under eye.
-Body: slim waist, large breasts, long legs.
-
-变种 look（每套衣服／每种状态一个，只写差分）
-Clothes: grey zip hoodie worn open (open hoodie), white ribbed camisole (white camisole),
-         short denim shorts with a frayed hem (denim shorts, frayed hem). barefoot.
+```
+shown in TWO views that share one single frame, no dividing line between them:
+the FIRST view is a close-up on her face;
+the SECOND view is a close-up on her hands holding the object, no face in it.
 ```
 
-- **必写死（基础）**：头发长度与刘海（`long hair` / `very long hair` / `bob cut` / `blunt bangs`）、
-  瞳色（`grey eyes`）、体型（`slim waist` / `large breasts` / `long legs`）
-- **必写死（变种）**：每件衣服的单品名与状态（`open hoodie` / `denim shorts` / `frayed hem` / `barefoot`）；
-  裸体、制服、睡衣各做一个变种
-- **加 1–2 个辨识标记**：痣（`mole under eye`）、`ahoge`、固定发饰、眼镜、耳环、疤痕。
-  这是唯一能一眼认出「同一个人」的东西——**脸换个种子就变，痣和发饰不变**
-- **纯 tag 最稳**，代价是体型会往词条的平均值靠（更 pin-up、更像设定图）。
-  所以用上面的形式：tag 负责准，句子只做黏合
-- **不写**：性格、气质、气味、他人评价（`her smile is professional and empty`、
-  `she smells like cigarettes`）。它们占权重但不产生像素，还会把写死的细节挤淡。
-  想表达性格就放进台词
+### 构图：人物与背景
 
-**为什么衣服一定要下沉到变种**：衣服写进基础 `look`，之后每换一次衣服就得改整个角色（所有页面跟着变），
-或者干脆新建一个角色——同一个人就有两份头发和五官，脸开始漂移。下沉之后，
-基础那份永远只有一个，换装只是换一个变种，网页右栏「本页角色」里选一下就行。
+- **人物占比**：主格中人物占画面比例较高（约 70–90%）时更有冲击力，镜头贴近脸、上半身或局部；全身远中景更适合交代地点或关系。
+- **背景留白**：人物格使用 `PLAIN WHITE BACKGROUND with no background detail at all` 或简单背景，可把注意力留给角色；环境细节集中在少数格中交代。
+- **镜头**：
 
-分格复述：角色格子里的 `desc` 只写位置和姿势（`inside PANEL ONE only, kneeling`），
-外貌不要重复——已经由角色表自动带进 summary 了。
-
-### 人物参考（SnapRef）：让模型直接看见「同一个人」
-
-项目开启 `useRefs` 后，可以给角色 / 变种生成**参考人设图**，渲染时按页面 `cast`（右栏「本页角色」选的 `ref` + `variant`）自动注入 SnapRef，比只靠 `look` 文字稳得多：
-
-- **基础图**：`manga character ref generate --id 角色`——用 Layout JSON 一次生成「放大半身 + 三视图」，四视图同角色、纯白底、无文字标签。基础图由代码自动拼一个 `completely nude`（避免参考图里衣服把后续服装锁死）；`look` 只写人物永久外貌（脸、眼、发、肤色、体型），不要写衣服 / 裸体 / 内衣。画风跟随项目默认画风；黑白项目会自动把颜色词换明度词。
-- **变种图**：`manga character ref generate --id 角色 --variant 变种`——角色已有基础图时自动参考基础图 + 变种 `look` 生成；没有基础图时直接按文字文生图。
-- **按需生成**：变种一般只做服装变化；年龄、发型、种族变了就是另一个人，应新建角色。参考图按需：跨页复用、复杂服装、眼镜 / 发饰这类容易画错的小配饰需要生成；只在一页出现一次的普通简单换装可只用 `look` 文本；只在一格出现的一次性状态直接写进该格 `desc`，不必建变种。
-- **页面选择**：在页面 `cast` 选 `ref` + `variant`（和角色框无关）。变种有参考图用变种图，没有就回退角色基础图；同页同一角色出现多个变种时参考图只取第一次出现的变种并给 warning；多个不同角色各带参考图会自动 `multi_character=true`。
-- **`desc` 照旧只写位置、姿势、场景、临时变化**，长相交给参考图；但 `look` 仍然要写清楚，它是参考图生成和未上传参考图时的底稿。
-- `fidelity` 默认 0.85 左右：太高会死板地照搬参考图身材和衣服，太低会漂脸；`manga render --no-ref` 可以临时关掉参考图对比效果。
-- 参考图要**单人、五官清晰、无签名 / 水印 / 文字**；多人同框图不适合当单人参考。
-
-### 发型：最稳的锚点（附词库）
-
-衣服会换、表情会变、机位会换，**只有发型不变**——它是模型判断「这是同一个人」最稳的依据。所以：
-
-1. `look` 里固定写 **2–3 个 tag**：长度 + 造型 + 一个癖性（刘海 / 呆毛 / 发饰），之后每页都用**同一串字面**。
-   `ponytail` 写成 `side ponytail`、`twin braids` 写成 `braid`，在模型眼里就是换了个人。
-2. 不在 `character.desc` 里重写发型（外貌只写一次）。这一格确实变了（湿发、被风吹乱）才写；
-   经常出现的服装变化建一个变种；发型本身变了（剪短、换发型）就当新角色；一次性特例就把角色框的「角色提示词位置」选成「当前」，外貌会自动拼进这一格。
-3. 长发容易糊住画面：`hair behind ear`、`hair over shoulder`、`hair pulled back` 能保住脸又不挡动作。
-   `hair up` 是**换发型**，不是「把头发撩起来」。
-4. 遮脸 tag（`hair over eyes`、`hair over face`、`bangs pinned back`）只在特写里用，正脸格用了就认不出人。
-5. 凌乱/汗湿用 `disheveled hair`、`hair undone`；一扎起来（`hair up`、`ponytail`）就是另一个角色了。
-
-常用组合，照抄（除了词序不要改字面）：
-
-| 人设 | `look` 里的发型串 |
+| 情形 | 写法 |
 | --- | --- |
-| 黑长直 | `long straight hair, side blunt bangs, hair behind ear` |
-| 高马尾、运动系 | `high ponytail, side swept bangs, sidelocks` |
-| 双马尾 | `high twintails, air bangs, hair between eyes` |
-| 披发 | `hair down, centre parting bangs, hair over shoulder` |
-| 盘发 | `chignon, swept bangs, hair behind ear` |
+| 双人动作 | `camera: medium`，`desc` 写 `side view, full body` |
+| 单人表情 | `camera: close`，`desc` 写 `upper body` |
+| 局部/器官特写 | `camera: xclose`，适合放在尺寸足够大的格子，`desc` 写 `no faces`；小格中使用容易糊成一团 |
 
-#### 发型词库
+**补充 tag 与构图对应**：
 
-完整的 131 个 tag（按用途分组 + A–Z 索引 + 别名对照）在 **`references/HAIR.md`**——要挑发型就去那儿翻，
-常用的几组直接抄：
-
-| 用途 | tag |
+| 想要的效果 | 加什么 tag |
 | --- | --- |
-| 长度与基本形态 | `long hair` `medium hair` `short hair` `hair down` `hair up` `hair pulled back` `hime cut` |
-| 马尾 / 双马尾 | `ponytail` `high ponytail` `side ponytail` `twintails` `high twintails` `pigtails` |
-| 辫子 / 盘发 | `braid` `twin braids` `french braid` `hair bun` `double buns` `topknot` `chignon` `updo` |
-| 刘海 | `bangs` `blunt bangs` `side swept bangs` `asymmetric bangs` `centre parting bangs` `air bangs` |
-| 质感 | `straight hair` `wavy hair` `curly hair` `fluffy hair` `drill hair` `perm` `disheveled hair` |
-| 鬓角与细节 | `sidelocks` `hair behind ear` `hair over shoulder` `ahoge` `hair between eyes` `stray hair` |
+| 更近、更压人 | `upper body`、`feet out of frame` |
+| 七分身 | `cowboy shot` |
+| 低角度压迫感 | `from below` |
+| 摇晃、不稳 | `dutch angle` |
+| 逆光剪影 | `backlighting`、`see-through silhouette` |
 
-同一个造型在库里常有别名（`ponytail` / `pony tail`、`twin braids` / `twin drills`），
-**一个人只准用一个写法**——别名混用是「同一个人画成两个」最常见的原因。
+### 多格页面的实用经验
 
-### 三条反直觉的经验
-
-1. **否定服装描述会反效果。**写 `NO white collar`，模型会画出一个白领子。
-   要排除某样东西，就**正面写它该是什么**（`plain black high-necked dress`），
-   或者把区分特征塞进 character 格子正面描述。
-2. **角色表的顺序会串味。**第一个被描述的角色给全场定调，后面的角色容易被画成它
-   （实画里出现过「女仆装串到主角身上」）。把主角放第一段，其他人用 `In sharp contrast, …` 开头切断。
-3. **名字只写罗马音。**提示词里的汉字会被模型当成「要画在画面上的字」（袖章、箱子上冒出来的那种）。
-   但**对话台词里叫名字要用中文**——那是给人读的字。
-
-### 控制不住的
-
-| 想控制 | 结果 |
-| --- | --- |
-| 袖子挽到肘上（`sleeves rolled up`） | 无效，一律画成长袖 |
-| 用 `oversized` 这类程度词控制版型 | 不稳，时准时不准 |
-| 靠脸型或画风区分角色 | 无效，必须靠痣、发饰这类硬标记 |
-
-同一张图反复不对，先怀疑「这个属性漏写了」，再去加形容词。见 §14「排查」。
+- **局部特写用 `native`**：眼睛、嘴唇、手、衣褶等放大格写成 `native`（`label: text` 或 `label: object`），`caption` 以 `Extreme close-up inset showing ONLY the …` 开头，可避免被当成「要画一个人」而多出人物。
+- **同格双人拆两个 `character` 框**：两个 `bbox` 的 X 之间留约 30–140px 空档，`desc` 写 `standing far apart on opposite ends of the panel`，比挤在一个框里更可控。
+- **并排小格对齐上边界**：左右并列的两格让 `bbox` 的 `y1` 取同一值，可减少其中一格的人物跨进邻格。
+- **小格用半身景别**：小格写 `waist-up medium shot` 或 `thigh-up medium shot` 比 `full body` 更稳定，后者容易被压成四头身。
 
 ---
 
-## 12. 文字
+---
+
+## 8. 文字与气泡
 
 ### 台词
 
-- 口语，允许省略号、心号、断句：「不行了……别再顶那里了……」
-- 一句话交代信息，别怕长，同时如果太长了需要用换行符进行一下短句提高生成成功率：「毛巾给我吧，\n头发这么湿，\n明天又要感冒了。」
-- 情绪靠**标点**给，不靠形容词
-- 不要写 "12px" 这种字号的信息，没有意义，直接通过对话框大小来限制文字大小
+- 口语化，使用省略号、心号、断句传达情绪：「不行了……别再顶那里了……」
+- 一句话交代一个信息；句子较长时用 `\n` 分成短列，有利于竖排生成和排版。
+- 情绪主要通过标点和断句表达，而不是堆砌形容词。
+- 文字大小由气泡 `bbox` 决定，不需要在提示词里写像素大小等文字尺寸信息。
+
+### 竖排与横排
+
+- 竖排是默认排版（页面 `vertical: true`），由页面或项目的阅读方向决定。
+- 竖排里数字写成汉字（如「三十」「一百二十」），人名中间不加半角空格。
+- 只有画面内的手机屏幕、书页等才用横排，并通过 `native` 写明 `HORIZONTAL lettering`。
 
 ### 气泡的形状与大小
 
-| 项 | 值 |
-| --- | --- |
-| 气泡 `bbox` | 宽 80–100、高 150–300，**窄而高**；横着铺会压到画面主体 |
-
-竖排是默认（页面 `vertical: true`），只有画面内的手机屏幕、书页才横排。
-竖排里数字要写成汉字，见 `FORMAT.md`「竖排的限制」。
-
-### 气泡位置与尾巴
-
-**尾巴指错人是最高频的失败**，几乎都是这两件事之一：
-
-1. **说话人不在画面里，却用了带尾巴的气泡。**模型会把尾巴连到最近的头上。
-   → 画外音一律 `kind: speech-notail`（措辞里自带 `no tail, no point`），再在 `desc` 写清是谁在说
-2. **气泡贴着别人的头。**气泡 `bbox` 离**其他人的头**至少 80px，自己的头 20–40px；
-   贴太近等于给了模型一个假目标
-
-心理活动还有第三条：**想事情的人必须在这一格里**。`thought` 气泡靠一串小圆点指向本人，
-人不在画面里就没有目标，那串点是会连到别人的太阳穴上的。
-
-### 画面里的文字
-
-- 手机屏幕、书页 → 用 `native` 并写明 `HORIZONTAL lettering`
+- 竖排气泡通常**窄而高**更利于排版与生成（宽约 80–100、高约 150–300 是常见范围，按实际文字量调整）；横向铺开的气泡容易压住画面主体。
+- 气泡形态由 `kind` 决定（对话、喊叫、小声、内心、旁白、拟声词等，见 `FORMAT.md`）。
+- 拟声词（`sfx`）作为图形元素处理，可以直接压在动作部位上，允许跨格。
 
 ---
 
-## 13. 修图还是重画
+## 9. 中文备注（`note`）
 
-配了编辑模型（`config.edit.name`）时，页面上的小毛病用 `manga edit` 解决，别整页重出。
-**编辑模型是照着原图重画，只做「不改大布局」的修改**——动到构图就会把格线、气泡、台词一起带偏。
+- 每个 item 的 `note` 使用中文，一句话说明「这一格在做什么」：谁在做什么、这格的作用、关键道具。
+- `note` 不进入提示词，只给人看；网页画布上优先显示它，方便用户理解。
+- 用户提修改意见时，可以先更新 `note` 让意图清楚，再调整 `desc` 里的具体画面。
+- 只有需要完全接管某一格提示词时才填写 `caption`（填写后其他字段全部让位，边框和画风也需要自行写清，见 `FORMAT.md`）。
 
-| 该修 | 不该修（重新 `render`） |
+---
+
+## 10. 人物一致性
+
+通常只需要给主要角色建角色表（`manga character add`）；路人和背景人物可以直接写在各自格子的 `desc` 里。
+
+### 没写死的属性容易漂移
+
+未被固定的属性容易每次重新生成：没写瞳色时颜色可能变化，只写 `long` 可能忽长忽短，衣服没写清版型会每次不同。遇到「同一个人画得不一样」，先逐项检查哪些可变量没有写清，再补充描述。
+
+### tag 与自然语言
+
+模型对 danbooru 类 tag 的响应通常更稳定；**不要求纯 tag**，tag 与简短自然语言结合也可以。把度量类的长句换成常见 tag 通常更可靠：
+
+| 想表达 | 可改写为 |
 | --- | --- |
-| 气泡尾巴指错人、多了条尾巴 | 改机位 / 视角 / 景别 |
-| 手上多一根手指、多一只手 | 换人、换脸、换装成另一个人 |
-| 台词糊了、写错了字 | 改分镜格数、挪格子、改构图 |
-| 删除画面里某个物体 | 大改姿势、加一个角色 |
-| 从彩色改成黑白 | 整页重画 |
+| 头发到腰 | `long hair` / `very long hair` |
+| 齐肩短发 | `bob cut` |
+| 眼睛颜色 | `grey eyes` |
+| 磨边裤脚 | `frayed hem` |
+
+### 角色表写法：基础 look + 变种
+
+- **基础 `look`**：只放永久不变的特征——年龄、发型与刘海、瞳色、肤色、体型等。
+- **变种 look**：每套服装或状态做一个变种，只写差分（衣服名称与状态、裸体、制服、睡衣等）。
+- 把衣服放进基础 `look` 会导致每换一次装就要改整个角色或复制新角色，进而造成脸和头发不一致；使用变种可以让基础设定始终唯一。
+
+示例：
+
+```text
+基础 look：
+Hair: long hair, straight hair, silver hair, blunt bangs, past the waist.
+Eyes: narrow eyes, grey eyes.
+Skin: pale skin, mole under eye.
+Body: slim waist, large breasts, long legs.
+
+变种 look：
+Clothes: grey zip hoodie worn open, white ribbed camisole, denim shorts, barefoot.
+```
+
+### 辨识标记（可选）
+
+痣、`ahoge`、固定发饰、眼镜、耳环、疤痕等标记可以帮助模型在不同页面锁定同一个人，但并非必需；需要加强一致性的角色可以按需选 1–2 个。分格 `character.desc` 只写位置与姿势，外貌由角色表带入，不必重复。
+
+### 人物参考（SnapRef）
+
+项目开启 `useRefs` 后，可以给角色或变种生成参考人设图，渲染时根据页面 `cast`（右栏「本页角色」）自动注入：
+
+- **基础图**：`manga character ref generate --id 角色`，生成放大半身 + 三视图；`look` 只写永久外貌。
+- **变种图**：`manga character ref generate --id 角色 --variant 变种`，角色已有基础图时会参考基础图生成。
+- **按需生成**：跨页复用、复杂服装、容易画错的小配饰适合生成参考图；普通的一次性换装可以只用 `look` 文本即可。
+- **页面选择**：`page.cast` 选择 `ref` + `variant`；变种没有参考图时会回退到角色基础图；同页同一角色出现多个变种时只取第一次出现的变种。
+- `manga render --no-ref` 可临时关闭参考图。
+
+细节与参数见 `FORMAT.md`、`CLI.md`。
+
+### 发型
+
+发型是跨页识别同一角色的重要锚点：在 `look` 里固定写准确的 tag（长度 + 造型 + 刘海或发饰），并保持同一串字面。
+
+完整的发型词库、分组与别名对照见 **`references/HAIR.md`**。
+
+### 其他注意事项
+
+- **否定式服装描述容易反效果**：写 `NO white collar` 可能反而画出白领；要排除某样东西，正面写它应该是什么，或把区分特征放进对应 `character` 项。
+- **提示词里的名字写罗马音**：汉字可能被模型当作画面上的文字；台词里称呼角色仍用中文。
+
+---
+
+## 11. 修图还是重画
+
+配置了编辑模型时，页面上的小问题可以用 `manga edit` 处理。编辑模型会参照原图重画，适合**不改大布局**的修改；涉及构图变化时建议重新 `render`。
+
+| 适合修图 | 适合重画 |
+| --- | --- |
+| 气泡尾巴指错人、多了尾巴 | 改机位、视角、景别 |
+| 多一根手指、多一只手 | 换人、换脸、换装成另一个人 |
+| 台词模糊、错字 | 改分镜格数、移动格子、改构图 |
+| 删除画面中的某个物体 | 大改姿势、增加角色 |
+| 彩色转黑白 | 整页重画 |
 
 ```bash
 node manga.mjs edit --page 1 --prompt "把左上角气泡的尾巴删掉"
 ```
 
-- **一次把要改的都写进同一句**：多个毛病合在一次修图里说清（「删掉左上角气泡的尾巴，再把第三格那只多余的手去掉」）
-- **能框就框**：网页点「修图」后用方框 / 圆圈 / 画笔在图上圈出要改的地方（可撤回），模型只改圈内；
-  不圈等于整页都能动，容易顺手把别处也改了
-- **尽量从渲染版改**：修图会把「当前采用的版本」当参考图（修图版也行），但在改过的图上接着改，
-  格子线和画质会一点点漂；弹窗里会写「推荐使用 vXXX 进行编辑，多次编辑可能导致图像偏移」，照它选就对了
-- 位置说准：「左上角的气泡」「第三格右边那只手」「第二格她的外套」
-- 改歪了别硬修：历史里换回上一版，或者重新 `render`
+- 一次把需要修改的地方写进同一句提示词。
+- 在网页里可以用方框、圆圈或画笔圈出要改的区域，模型只改圈内；不圈时整页都可能被改动。
+- 尽量从渲染版修改：反复在修图版上继续修会逐渐偏移格线和画质；界面会提示推荐使用的版本。
+- 位置描述准确：「左上角的气泡」「第三格右边那只手」「第二格她的外套」。
+- 改歪时可以从历史换回上一版，或重新 `render`。
 
 ---
 
-## 14. 排查
+## 12. 排查
 
-画出来不对，按这张表倒着找原因。
-
-| 症状 | 原因 | 怎么改 |
+| 症状 | 可能原因 | 处理方向 |
 | --- | --- | --- |
-| 一格画成三个人 / 多出一个人 | 同一个人写在 `panel.desc` 和 `character.desc` 两处 | 人物只留 character 框，panel 只写房间 |
-| 人物半截身子跨进隔壁格 | 并排两格的 `y1` 不一样，或 bbox 超出自己的格 | 对齐 `y1`，收紧 bbox |
-| 特写格里长出多余的头 | 放大格用了 `character` | 换成 `native` + `Extreme close-up inset showing ONLY …` |
-| 气泡尾巴连到别人的头 | 气泡贴着别人头 / 说话人不在画面却用了带尾气泡 | 拉开 80px；画外音换 `speech-notail` |
-| 内心气泡连到别人身上 | 想事情的人不在这一格 | 把本人的头放进这一格 |
-| 服装串到别的角色身上 | 负面描述（`NO …`）反向生效，或角色表顺序串味 | 改成正面描述；区分特征写进 character 框 |
-| 同一个人每次画出来都不一样（头发长短、瞳色变） | 角色表里没把该属性写死，或只用了模糊自然语言 | 按 §11 用 tag 写死，并加一个辨识标记 |
-| 人物变四头身 | 小格写了 `full body` | 改 `waist-up medium shot` |
-| 破框冲到空白纸上，版面浪费 | 破框方向没有邻格 | 改成压进相邻那一格（同场景） |
-| 画面里冒出莫名其妙的英文/汉字 | `desc` 里有 meta 句子（「这是她的角色框」），或海报允许有字 | 删掉解释性文字；海报写 NO text or lettering |
-| 提示词越写越长还是画不对 | 格子不够 | 加一个 character 框把位置钉住（§6） |
-| 一张图反复出同一种错 | 种子／提示词里的从属关系被误读 | 先换 `--seed` 排除偶然，再按上表定位 |
-| 设了黑白却出彩色 | `scene` / `desc` / 角色 `look` 里混进了颜色词（red、gold、chestnut…） | 一处都不留，全换成深／浅（§3「黑白页」） |
-| 文字糊、竖排乱码 | 分辨率不够，或竖排里写了阿拉伯数字 | 提高画布尺寸；数字改汉字 |
-
-仍然找不到原因的，把 `node manga.mjs compile --page N` 的输出读一遍——实际发给模型的那段话
-经常和你以为的完全不一样。
+| 一格画成三个人 / 多出一个人 | 同一人物在 `panel.desc` 和 `character.desc` 重复出现 | 人物只留 `character` 项，`panel` 只写环境 |
+| 气泡尾巴连到别人 | 气泡贴近别人头部，或说话人不在画面却用带尾气泡 | 拉开距离；画外音改 `speech-notail` |
+| 画面出现无关文字 | `desc` 中有解释性句子，或海报允许文字 | 删掉解释性文字 |
+| 提示词越写越长仍画不对 | 一个框承担了太多控制目标，相比于给提示词打补丁，多拆一些 item 来确定位置才是更好的选择 | 拆成多个 items 项，各自固定位置与动作 |
+| 黑白页出现彩色 | `scene`、`desc` 或角色 `look` 混入颜色词 | 全部换成明暗词（§4「黑白页」） |

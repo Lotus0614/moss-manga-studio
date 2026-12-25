@@ -113,7 +113,7 @@ manga workflow show [--name default.json]
 ## project
 
 ```bash
-manga project new --name "雨中的便利店" [--canvas 768x1280] [--style color] [--refs]
+manga project new --name "雨中的便利店" [--canvas 896x1152] [--style color] [--refs]
 manga project set [--project slug] [--name 名字] [--style color] [--params '{"lora_data":"<lora:...:0.8>"}']
 manga project refs on|off [--project slug]
 manga project list

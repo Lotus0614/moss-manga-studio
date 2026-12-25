@@ -29,8 +29,8 @@ MOSS 原生格式的完整字段白名单、`canvas` / `tags` / `palette` 用法
 
 ```jsonc
 {
-    "id": "proj-muct8m",
-    "slug": "proj-muct8m",        // 目录名，ASCII
+    "id": "proj-example",
+    "slug": "proj-example",       // 目录名，ASCII
     "name": "推しが、家にいる",     // 只作显示
     "size": "page",               // 画布档位：page | page-hd | square | wide
     "canvas": [896, 1152],        // 实际像素，16 的倍数；新页继承它
@@ -253,7 +253,7 @@ PANEL TWO, the RIGHT panel of the middle row, to the RIGHT of PANEL THREE — cl
 
 | 字段 | 值 |
 | --- | --- |
-| `bbox` | 同上。气泡要做成**窄而高**，尺寸和字号见 `TECHNIQUES.md`「文字」 |
+| `bbox` | 同上。气泡通常做成**窄而高**，尺寸与位置见 `TECHNIQUES.md`「文字与气泡」 |
 | `kind` | 见下表，默认 `speech`；写 `""` 表示清空，不拼气泡形态 |
 | `text` | 要渲染的字，原样。换行用 `\n` |
 | `desc` | **位置 + 说话人**，自己写 |
@@ -272,7 +272,7 @@ PANEL TWO, the RIGHT panel of the middle row, to the RIGHT of PANEL THREE — cl
 | `heart` | 心之声 | speech bubble with a dashed outline | 心动、撒娇的声音 |
 | `narration` | 旁白·白框 | narration in a plain white rectangular box with a thin black border | 描述性旁白，压在复杂画面上也能读清 |
 | `narration-bare` | 旁白·裸字 | narration printed directly on the artwork, no box, thin white outline | 无框旁白，靠白色描边浮起来 |
-| `sfx` | 拟声词 | hand-lettered sound effect, bold brush strokes, no bubble | 拟声词，字号调大 |
+| `sfx` | 拟声词 | hand-lettered sound effect, bold brush strokes, no bubble | 拟声词，粗手写感 |
 
 **气泡没有「尾巴方向」字段**：形态只由 `kind` 决定，谁说的写进 `desc`。
 
@@ -344,8 +344,8 @@ text 项可以用它标文字性质（`ui_text`、`calligraphy`）。只标「�
 
 `size` 是 `[宽, 高]`，**都必须是 16 的倍数**（要保证 `W/2`、`H/2` 是整数）。
 
-项目档位 `size`：`page` 768×1280 / `page-hd` 1152×1920 / `square` 1024×1024 / `wide` 1536×1024。
-新建项目用 `--canvas` 直接给像素。**尺寸怎么挑见 `TECHNIQUES.md`「尺寸」**。
+项目档位 `size`：`page` 896×1152（默认）/ `page-hd` 1152×1920 / `square` 1024×1024 / `wide` 1536×1024。
+新建项目用 `--canvas` 直接给像素。画布尺寸是项目级设置，建项后整本项目固定，说明见 `TECHNIQUES.md`「尺寸」。
 
 ## 10. 校验不变量
 

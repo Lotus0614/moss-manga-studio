@@ -9,10 +9,10 @@
 // 尺寸必须是 16 的倍数，W/2 与 H/2 才是整数。
 
 export const GRID = 16;
-export const DEFAULT_SIZE = [768, 1280];
+export const DEFAULT_SIZE = [896, 1152];
 
 export const SIZE_PRESETS = {
-  page: { name: '分镜页 768×1280', size: [768, 1280], manga: true },
+  page: { name: '分镜页 896×1152', size: [896, 1152], manga: true },
   'page-hd': { name: '分镜页高清 1152×1920', size: [1152, 1920], manga: true },
   square: { name: '方图 1024×1024', size: [1024, 1024], manga: false },
   wide: { name: '横版 1536×1024', size: [1536, 1024], manga: false },
@@ -128,7 +128,7 @@ export function createNativeItem(patch = {}) {
   return {
     type: 'native',
     id: uid('nt'),
-    bbox: [0, 0, 768, 1280],
+    bbox: [0, 0, 896, 1152],
     label: 'object',
     caption: '',
     ...patch,
