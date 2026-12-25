@@ -33,7 +33,7 @@ export function Field({ field, value, onChange, characters, item }) {
   if (field.type === 'enum') {
     const options = optionsOf(field, ctx).map((option) => ({ value: option.value, label: option.label }));
     const effective = value === undefined ? (field.default ?? '') : value;
-    const clearable = !field.required && field.default === undefined;
+    const clearable = !field.required && (field.clearable ?? field.default === undefined);
     return html`<div class="field">
       ${label}
       <${Select}
@@ -41,7 +41,7 @@ export function Field({ field, value, onChange, characters, item }) {
         options=${options}
         placeholder="未设置"
         clearable=${clearable}
-        onChange=${(v) => onChange(v)}
+        onChange=${(v) => onChange(v === undefined ? '' : v)}
       />
       ${hintNode}
     </div>`;

@@ -193,9 +193,9 @@ node manga.mjs character list
 | 字段 | 值 |
 | --- | --- |
 | `bbox` | `[x1,y1,x2,y2]`，左上原点、绝对像素、整数 |
-| `shape` | `rect` 矩形 / `slant-top` 斜切上边 / `slant-side` 斜切侧边 / `bleed-top` `bleed-bottom` `bleed-left` `bleed-right` 出血 / `bleed-all` 满版 / `circle` 圆形 |
-| `frame` | `border` 描边（默认）/ `none` 无边 / `thick` 粗边。**出血形状自动丢掉边框**，写了也没用 |
-| `camera` | `eye` 平视 / `high` 俯视 / `low` 仰视 / `wide` 全景 / `medium` 中景 / `close` 特写 / `xclose` 大特写 / `ots` 过肩 / `dutch` 荷兰角 |
+| `shape` | `rect` 矩形 / `slant-top` 斜切上边 / `slant-side` 斜切侧边 / `bleed-top` `bleed-bottom` `bleed-left` `bleed-right` 出血 / `bleed-all` 满版 / `circle` 圆形。不写默认 `rect`；写 `""` 表示清空，不拼形状 |
+| `frame` | `border` 描边（默认）/ `none` 无边 / `thick` 粗边。**出血形状自动丢掉边框**，写了也没用；写 `""` 表示清空，不拼边框 |
+| `camera` | `eye` 平视 / `high` 俯视 / `low` 仰视 / `wide` 全景 / `medium` 中景（默认）/ `close` 特写 / `xclose` 大特写 / `ots` 过肩 / `dutch` 荷兰角。写 `""` 表示清空，不拼机位 |
 | `desc` | 必填。这一格**看得见什么**，开头自己写 `PANEL 编号` |
 
 编译产物 = 形状 + 边框 + 机位 + `desc` + 收尾约束，用逗号连起来。`shape`/`frame`/`camera`
@@ -254,7 +254,7 @@ PANEL TWO, the RIGHT panel of the middle row, to the RIGHT of PANEL THREE — cl
 | 字段 | 值 |
 | --- | --- |
 | `bbox` | 同上。气泡要做成**窄而高**，尺寸和字号见 `TECHNIQUES.md`「文字」 |
-| `kind` | 见下表，默认 `speech` |
+| `kind` | 见下表，默认 `speech`；写 `""` 表示清空，不拼气泡形态 |
 | `text` | 要渲染的字，原样。换行用 `\n` |
 | `desc` | **位置 + 说话人**，自己写 |
 | `vertical` | 不写就跟随页面 `vertical`；写 `true`/`false` 单独覆盖（不在表单里，手写页面才用） |

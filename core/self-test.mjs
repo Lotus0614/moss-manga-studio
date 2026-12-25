@@ -133,6 +133,33 @@ test('两种旁白：白框与裸字互不混淆', () => {
   assert.ok(!/rectangular box/i.test(bare.caption), bare.caption);
 });
 
+test('面板机位/形状/边框、气泡类型可以清空（""），清空后不拼对应措辞', () => {
+  const page = createPage({ size: SIZE });
+  page.items = [
+    createPanelItem({ bbox: [8, 8, 760, 400], shape: '', frame: '', camera: '', desc: 'a quiet room' }),
+    createBubbleItem({ bbox: [40, 40, 200, 200], kind: '', text: '台词' }),
+  ];
+  const out = compilePage(page);
+  const panel = out.doc.items.find((i) => i.label === 'object');
+  assert.equal(panel.caption, 'a quiet room');
+  const bubble = out.doc.items.find((i) => i.label === 'text');
+  assert.ok(!/speech bubble/i.test(bubble.caption), bubble.caption);
+  assert.ok(/vertical lettering/i.test(bubble.caption), bubble.caption);
+  assert.ok(!out.warnings.some((w) => w.code === 'panel.shape'), '清空形状不该报形状不认识');
+
+  // 清空值过一遍 normalize 仍然保持清空，不会被默认值填回来
+  const normalized = normalizePage(page);
+  assert.equal(normalized.items[0].shape, '');
+  assert.equal(normalized.items[0].frame, '');
+  assert.equal(normalized.items[0].camera, '');
+  assert.equal(normalized.items[1].kind, '');
+
+  // 只清空一项时，其余仍按所选拼进去
+  page.items[0] = createPanelItem({ bbox: [8, 8, 760, 400], shape: '', frame: '', camera: 'close', desc: 'face' });
+  const partial = compilePage(page).doc.items.find((i) => i.label === 'object');
+  assert.equal(partial.caption, 'close-up, face');
+});
+
 test('character 类型：角色提示词位置只分「当前 / 页面级」，和本页角色互相独立', () => {
   const project = { characters: [{ id: 'shion', name: 'CHARACTER ONE - SHION', look: 'long silver hair' }] };
   const page = createPage({ size: SIZE });

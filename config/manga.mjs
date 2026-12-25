@@ -479,7 +479,9 @@ function textLayoutOf(page, item) {
 
 /** 一条文字的形态描述：只有形态，位置、说话人、留边都写在 desc 里 */
 function bubblePhrase(bubble) {
-    return (pick(BUBBLES, bubble.kind) || pick(BUBBLES, 'speech')).phrase;
+    // 清空类型（""）时不拼气泡形态；不写才回退到默认的 speech
+    if (bubble?.kind === '') return '';
+    return (pick(BUBBLES, bubble?.kind) || pick(BUBBLES, 'speech')).phrase;
 }
 
 const styleOf = (page) => pick(STYLES, page.style) || pick(STYLES, 'mono');
@@ -571,6 +573,7 @@ export const TYPES = [
                 label: '机位',
                 options: CAMERAS,
                 default: 'medium',
+                clearable: true,
                 canvas: true,
             },
             {
@@ -579,6 +582,7 @@ export const TYPES = [
                 label: '形状',
                 options: SHAPES,
                 default: 'rect',
+                clearable: true,
                 canvas: true,
             },
             {
@@ -587,6 +591,7 @@ export const TYPES = [
                 label: '边框',
                 options: FRAMES,
                 default: 'border',
+                clearable: true,
             },
             ...BASE_FIELDS,
         ],
@@ -706,6 +711,7 @@ export const TYPES = [
                 label: '类型',
                 options: BUBBLES,
                 default: 'speech',
+                clearable: true,
                 canvas: true,
             },
             {

@@ -44,7 +44,7 @@ export function validatePage(page, doc) {
       }
       if (!item.desc?.trim() && !item.caption?.trim())
         add('warn', 'panel.blank', `${name} 没写画面描述，只会画出一个空框`, item.id);
-      if (!shape) add('warn', 'panel.shape', `${name} 的形状「${item.shape}」不认识`, item.id);
+      if (item.shape && !shape) add('warn', 'panel.shape', `${name} 的形状「${item.shape}」不认识`, item.id);
     }
 
     if (item.type === 'native') {

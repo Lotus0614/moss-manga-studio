@@ -193,11 +193,13 @@ function migrateItems(items) {
 }
 
 function normalizeBubbleItem(b) {
+  const rawKind = b.kind !== undefined ? b.kind : b.bubbleType;
   return {
     type: 'bubble',
     id: b.id || uid('bb'),
     bbox: b.bbox,
-    kind: b.kind || b.bubbleType || 'speech',
+    // "" = 在界面里清空了类型（不拼气泡形态）；不写才回退默认 speech
+    kind: rawKind === '' ? '' : rawKind || 'speech',
     text: String(b.text || ''),
     size: Number(b.size || b.fontSize) || 22,
     ...(typeof b.vertical === 'boolean' ? { vertical: b.vertical } : {}),
@@ -317,9 +319,10 @@ function normalizeItem(raw = {}, size) {
     type: 'panel',
     id: raw.id || uid('pn'),
     bbox,
-    shape: raw.shape || 'rect',
-    frame: raw.frame || 'border',
-    camera: raw.camera || 'medium',
+    // "" = 在界面里清空了这个字段（不拼对应措辞）；不写才回退默认值
+    shape: raw.shape === '' ? '' : raw.shape || 'rect',
+    frame: raw.frame === '' ? '' : raw.frame || 'border',
+    camera: raw.camera === '' ? '' : raw.camera || 'medium',
     ...(raw.desc ? { desc: String(raw.desc) } : {}),
     ...common(raw),
   };
