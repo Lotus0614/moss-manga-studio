@@ -1,12 +1,12 @@
 // 前端公共层：Preact + htm + 一个极简 fetch 封装和 SSE 客户端。
 // 刻意不做状态管理库：跨组件共享的数据都由页面根组件持有，往下传 props。
 
-import { h, render } from 'preact';
+import { h, render, Fragment } from 'preact';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'preact/hooks';
 import htm from 'htm';
 
 export const html = htm.bind(h);
-export { h, render, useState, useEffect, useRef, useCallback, useMemo };
+export { h, render, Fragment, useState, useEffect, useRef, useCallback, useMemo };
 
 export const cls = (...parts) => parts.filter(Boolean).join(' ');
 

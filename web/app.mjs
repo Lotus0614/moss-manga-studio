@@ -8,6 +8,7 @@ import ProjectSettings from './components/project-settings.mjs';
 import CharactersModal from './components/characters-modal.mjs';
 import TaskDock from './components/task-dock.mjs';
 import { connectTasks } from './tasks.mjs';
+import { IconButton, Button } from './components/ui.mjs';
 
 function Toasts() {
   const items = useToasts();
@@ -40,11 +41,12 @@ function ThemeToggle() {
     }
   }, [theme]);
   const dark = theme === 'dark';
-  return html`<button
-    class="icon-btn theme-toggle"
-    title=${dark ? '切到浅色' : '切到夜间模式'}
+  return html`<${IconButton}
+    icon=${dark ? 'sun' : 'moon'}
+    label=${dark ? '切到浅色' : '切到夜间模式'}
+    class="theme-toggle"
     onClick=${() => setTheme(dark ? 'light' : 'dark')}
-  >${dark ? '☀' : '☾'}</button>`;
+  />`;
 }
 
 function Topbar({ route, onOpenSettings, onOpenProjectSettings, onOpenCharacters }) {
@@ -58,11 +60,11 @@ function Topbar({ route, onOpenSettings, onOpenProjectSettings, onOpenCharacters
       ? html`<div class="crumb"><b>${project.name}</b>${page ? ` / 第 ${page.index} 页${page.title ? ` · ${page.title}` : ''}` : ''}</div>`
       : html`<div class="crumb">项目</div>`}
     <div class="spacer"></div>
-    ${route.name === 'editor' ? html`<button class="btn ghost" onClick=${() => go('/projects')}>项目列表</button>` : null}
-    ${route.name === 'editor' ? html`<button class="btn ghost" onClick=${onOpenCharacters}>角色表</button>` : null}
-    ${route.name === 'editor' ? html`<button class="btn ghost" onClick=${onOpenProjectSettings}>项目设置</button>` : null}
+    ${route.name === 'editor' ? html`<${Button} variant="ghost" icon="folder" onClick=${() => go('/projects')}>项目列表</${Button}>` : null}
+    ${route.name === 'editor' ? html`<${Button} variant="ghost" icon="users" onClick=${onOpenCharacters}>角色表</${Button}>` : null}
+    ${route.name === 'editor' ? html`<${Button} variant="ghost" icon="sliders" onClick=${onOpenProjectSettings}>项目设置</${Button}>` : null}
     <${ThemeToggle} />
-    <button class="btn" onClick=${onOpenSettings}>设置</button>
+    <${Button} icon="settings" onClick=${onOpenSettings}>设置</${Button}>
   </div>`;
 }
 

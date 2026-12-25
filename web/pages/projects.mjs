@@ -1,7 +1,8 @@
 // 项目列表页。
 
-import { html, api, apiDelete, go, useState, useEffect, toast } from '../lib.mjs';
+import { html, Fragment, api, apiDelete, go, useState, useEffect, toast } from '../lib.mjs';
 import { pageField, optionsOf } from '../../config/manga.mjs';
+import { Button, Icon, IconButton, Modal, Select } from '../components/ui.mjs';
 
 const STYLES = optionsOf(pageField('style'));
 
@@ -75,7 +76,7 @@ export default function ProjectsPage() {
         <h1>项目</h1>
         <span class="count">${list ? `${list.length} 个` : '…'}</span>
         <div class="spacer"></div>
-        <button class="btn inv" onClick=${() => setCreating(true)}>新建项目</button>
+        <${Button} variant="primary" icon="plus" onClick=${() => setCreating(true)}>新建项目</${Button}>
       </div>
 
       ${error ? html`<div class="banner warn"><span>${error}</span></div>` : null}
@@ -100,70 +101,78 @@ export default function ProjectsPage() {
                     <div class="row">
                       <span class="sub">${p.pages} 页 · ${p.images || 0} 张图</span>
                       <div class="spacer"></div>
-                      <button class="btn sm ghost" onClick=${(e) => remove(e, p)}>删除</button>
+                      <${IconButton}
+                        icon="trash"
+                        label="删除项目"
+                        variant="danger"
+                        size="sm"
+                        onClick=${(e) => remove(e, p)}
+                      />
                     </div>
                   </div>
                 </div>`
               )}
-              <div class="card add" onClick=${() => setCreating(true)}>+ 新建项目</div>
+              <div class="card add" onClick=${() => setCreating(true)}>
+                <span class="add-inner"><${Icon} name="plus" size=${18} />新建项目</span>
+              </div>
             </div>`}
     </div>
 
-    ${creating
-      ? html`<div class="modal-mask" onClick=${(e) => e.target === e.currentTarget && setCreating(false)}>
-          <div class="modal">
-            <header>新建项目</header>
-            <div class="body">
-              <div class="field">
-                <label>项目名</label>
-                <input
-                  class="input"
-                  autofocus
-                  value=${form.name}
-                  placeholder="例如：雨中的便利店"
-                  onInput=${(e) => setForm({ ...form, name: e.currentTarget.value })}
-                  onKeyDown=${(e) => e.key === 'Enter' && create()}
-                />
-              </div>
-              <div class="field">
-                <label>默认画风</label>
-                <select class="select" value=${form.style} onChange=${(e) => setForm({ ...form, style: e.currentTarget.value })}>
-                  ${STYLES.map((option) => html`<option value=${option.value}>${option.label}</option>`)}
-                </select>
-              </div>
-              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-                <div class="field">
-                  <label>画布宽（16 的倍数）</label>
-                  <input class="input" type="number" step="16" value=${form.width} onInput=${(e) => setForm({ ...form, width: Number(e.currentTarget.value) || 768 })} />
-                </div>
-                <div class="field">
-                  <label>画布高（16 的倍数）</label>
-                  <input class="input" type="number" step="16" value=${form.height} onInput=${(e) => setForm({ ...form, height: Number(e.currentTarget.value) || 1280 })} />
-                </div>
-              </div>
-              <label class="chk">
-                <input
-                  type="checkbox"
-                  checked=${form.withSamplePage}
-                  onChange=${(e) => setForm({ ...form, withSamplePage: e.currentTarget.checked })}
-                />
-                顺便生成一页示例排版
-              </label>
-              <label class="chk" title="渲染时自动带上角色/变种的参考图（需要 SnapRef 工作流）">
-                <input
-                  type="checkbox"
-                  checked=${form.useRefs}
-                  onChange=${(e) => setForm({ ...form, useRefs: e.currentTarget.checked })}
-                />
-                提高人物一致性：使用人物参考（SnapRef，推荐；需要先安装 SnapRef 工作流，并在角色表里生成参考图）
-              </label>
-            </div>
-            <footer>
-              <button class="btn ghost" onClick=${() => setCreating(false)}>取消</button>
-              <button class="btn inv" disabled=${busy} onClick=${create}>${busy ? '创建中…' : '创建'}</button>
-            </footer>
-          </div>
-        </div>`
-      : null}
+    <${Modal}
+      open=${creating}
+      title="新建项目"
+      onClose=${() => setCreating(false)}
+      closeDisabled=${busy}
+      footer=${html`<${Fragment}>
+        <${Button} variant="ghost" disabled=${busy} onClick=${() => setCreating(false)}>取消</${Button}>
+        <${Button} variant="primary" disabled=${busy} onClick=${create}>${busy ? '创建中…' : '创建'}</${Button}>
+      </${Fragment}>`}
+    >
+      <div class="field">
+        <label>项目名</label>
+        <input
+          class="input"
+          autofocus
+          value=${form.name}
+          placeholder="例如：雨中的便利店"
+          onInput=${(e) => setForm({ ...form, name: e.currentTarget.value })}
+          onKeyDown=${(e) => e.key === 'Enter' && create()}
+        />
+      </div>
+      <div class="field">
+        <label>默认画风</label>
+        <${Select}
+          value=${form.style}
+          options=${STYLES.map((option) => ({ value: option.value, label: option.label }))}
+          onChange=${(v) => setForm({ ...form, style: v || 'mono' })}
+        />
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="field">
+          <label>画布宽（16 的倍数）</label>
+          <input class="input" type="number" step="16" value=${form.width} onInput=${(e) => setForm({ ...form, width: Number(e.currentTarget.value) || 768 })} />
+        </div>
+        <div class="field">
+          <label>画布高（16 的倍数）</label>
+          <input class="input" type="number" step="16" value=${form.height} onInput=${(e) => setForm({ ...form, height: Number(e.currentTarget.value) || 1280 })} />
+        </div>
+      </div>
+      <label class="chk">
+        <input
+          type="checkbox"
+          checked=${form.withSamplePage}
+          onChange=${(e) => setForm({ ...form, withSamplePage: e.currentTarget.checked })}
+        />
+        顺便生成一页示例排版
+      </label>
+      <label class="chk" title="渲染时自动带上角色/变种的参考图（需要 SnapRef 工作流）">
+        <input
+          type="checkbox"
+          checked=${form.useRefs}
+          onChange=${(e) => setForm({ ...form, useRefs: e.currentTarget.checked })}
+        />
+        提高人物一致性：使用人物参考（SnapRef，推荐；需要先安装 SnapRef 工作流，并在角色表里生成参考图）
+      </label>
+    </${Modal}>
   </div>`;
 }

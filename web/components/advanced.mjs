@@ -42,7 +42,7 @@ export default function AdvancedBox({ fields = [], source, children }) {
     <summary>
       <span class="tri"></span>
       <span>高级选项</span>
-      <span class="adv-note">MOSS Layout JSON 原生参数</span>
+      <span class="adv-note">原生参数</span>
       ${filled ? html`<span class="adv-badge">已填 ${filled}</span>` : null}
     </summary>
     <div class="adv-body">${children}</div>

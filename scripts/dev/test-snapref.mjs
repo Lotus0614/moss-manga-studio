@@ -92,7 +92,7 @@ const project = {
 const item = (id, variant = '') => ({ type: 'character', id, ref: 'rin', variant, bbox: [0, 0, 100, 100] });
 
 await test('单人页：变种有参考图用变种图', () => {
-  const plan = planPageReferences({ page: { items: [item('c1', 'coat')] }, project });
+  const plan = planPageReferences({ page: { items: [item('c1', 'coat')], cast: [{ ref: 'rin', variant: 'coat' }] }, project });
   assert.equal(plan.enabled, true);
   assert.equal(plan.multiCharacter, false);
   assert.equal(plan.refs.length, 1);
@@ -105,14 +105,17 @@ await test('单人页：变种有参考图用变种图', () => {
 });
 
 await test('变种没有自己的参考图时回退基础图', () => {
-  const plan = planPageReferences({ page: { items: [item('c1', 'plain')] }, project });
+  const plan = planPageReferences({ page: { items: [item('c1', 'plain')], cast: [{ ref: 'rin', variant: 'plain' }] }, project });
   assert.equal(plan.enabled, true);
   assert.equal(plan.refs[0].from, 'base');
   assert.equal(plan.refs[0].file, 'base.png');
 });
 
 await test('同一角色同页多个变种：仍带参考图 + warning', () => {
-  const plan = planPageReferences({ page: { items: [item('c1', 'coat'), item('c2', 'plain')] }, project });
+  const plan = planPageReferences({
+    page: { items: [item('c1', 'coat'), item('c2', 'plain')], cast: [{ ref: 'rin', variant: 'coat' }, { ref: 'rin', variant: 'plain' }] },
+    project,
+  });
   assert.equal(plan.enabled, true);
   assert.equal(plan.refs.length, 1);
   assert.equal(plan.refs[0].variantId, 'coat');
@@ -125,14 +128,14 @@ await test('无参考图角色 / 关闭开关 / --no-ref', () => {
     useRefs: true,
     characters: [{ id: 'kai', name: 'CHARACTER TWO - KAI', look: 'short black hair' }],
   };
-  const none = planPageReferences({ page: { items: [{ type: 'character', id: 'c1', ref: 'kai' }] }, project: noRefProject });
+  const none = planPageReferences({ page: { items: [{ type: 'character', id: 'c1', ref: 'kai' }], cast: [{ ref: 'kai' }] }, project: noRefProject });
   assert.equal(none.enabled, false);
   assert.equal(none.values.enable_snapref, false);
   assert.ok(none.warnings.some((w) => w.code === 'character.ref.missing'));
 
-  const off = planPageReferences({ page: { items: [item('c1', 'coat')] }, project: { ...project, useRefs: false } });
+  const off = planPageReferences({ page: { items: [item('c1', 'coat')], cast: [{ ref: 'rin', variant: 'coat' }] }, project: { ...project, useRefs: false } });
   assert.equal(off.enabled, false);
-  const flag = planPageReferences({ page: { items: [item('c1', 'coat')] }, project, opts: { 'no-ref': true } });
+  const flag = planPageReferences({ page: { items: [item('c1', 'coat')], cast: [{ ref: 'rin', variant: 'coat' }] }, project, opts: { 'no-ref': true } });
   assert.equal(flag.enabled, false);
 });
 
@@ -143,6 +146,8 @@ await test('页面 cast 独立于角色框：没有 character 框也能带参考
   assert.equal(plan.refs[0].file, 'variant.png');
   const emptyCast = planPageReferences({ page: { items: [item('c1', 'coat')], cast: [] }, project });
   assert.equal(emptyCast.enabled, false, '有 cast 字段时只认 cast，不再跟角色框绑定');
+  const legacyPage = planPageReferences({ page: { items: [item('c1', 'coat')] }, project });
+  assert.equal(legacyPage.enabled, false, '没有 cast 字段也不从角色框推导（不兼容旧数据）');
 });
 
 await test('多个角色：multi_character=true、按出场顺序占槽位', () => {
@@ -155,7 +160,10 @@ await test('多个角色：multi_character=true、按出场顺序占槽位', () 
     ]),
   };
   const plan = planPageReferences({
-    page: { items: [{ type: 'character', id: 'c1', ref: 'rin', variant: 'plain' }, { type: 'character', id: 'c2', ref: 'kai' }] },
+    page: {
+      items: [{ type: 'character', id: 'c1', ref: 'rin', variant: 'plain' }, { type: 'character', id: 'c2', ref: 'kai' }],
+      cast: [{ ref: 'rin', variant: 'plain' }, { ref: 'kai' }],
+    },
     project: two,
   });
   assert.equal(plan.enabled, true);
@@ -203,7 +211,7 @@ await writeFile(join(configDir, 'workflows', 'normal.json'), normalRaw, { encodi
 });
 await saveWorkflow(configDir, 'examples/workflows/MOSS_IMAGE_SNAPREF_API.json', 'snapref.json');
 
-const mkPage = (items) => ({
+const mkPage = (items, cast = []) => ({
   id: 'p01',
   index: 1,
   title: 't',
@@ -212,6 +220,7 @@ const mkPage = (items) => ({
   style: 'mono',
   vertical: true,
   scene: '',
+  cast,
   items: [
     { type: 'panel', id: 'pn1', bbox: [8, 8, 760, 1272], shape: 'rect', frame: 'border', camera: 'medium', desc: 'PANEL ONE background' },
     ...items,
@@ -220,7 +229,10 @@ const mkPage = (items) => ({
 
 await test('prepareRender：有参考图自动切 SnapRef 工作流并填占位符', async () => {
   const config = { workflow: { name: 'normal.json' }, snapref: { name: 'snapref.json' }, params: {} };
-  const page = mkPage([{ type: 'character', id: 'c1', ref: 'rin', variant: 'coat', bbox: [10, 10, 300, 600], desc: 'CHARACTER ONE - RIN, standing' }]);
+  const page = mkPage(
+    [{ type: 'character', id: 'c1', ref: 'rin', variant: 'coat', bbox: [10, 10, 300, 600], desc: 'CHARACTER ONE - RIN, standing' }],
+    [{ ref: 'rin', variant: 'coat' }]
+  );
   const prepared = await prepareRender({ dir: configDir, configDir, project, page, config, opts: {} });
   assert.equal(prepared.ok, true, prepared.error);
   assert.equal(prepared.workflow, 'snapref.json');
@@ -233,13 +245,16 @@ await test('prepareRender：有参考图自动切 SnapRef 工作流并填占位�
 
 await test('prepareRender：无参考图用普通工作流 / --no-ref 回退 / 缺 SnapRef 工作流给安装提示', async () => {
   const config = { workflow: { name: 'normal.json' }, snapref: { name: 'snapref.json' }, params: {} };
-  const noRefPage = mkPage([{ type: 'character', id: 'c1', ref: 'kai', bbox: [10, 10, 300, 600], desc: 'CHARACTER TWO - KAI, standing' }]);
+  const noRefPage = mkPage(
+    [{ type: 'character', id: 'c1', ref: 'kai', bbox: [10, 10, 300, 600], desc: 'CHARACTER TWO - KAI, standing' }],
+    [{ ref: 'kai' }]
+  );
   const kaiProject = { ...project, characters: [...project.characters, { id: 'kai', name: 'CHARACTER TWO - KAI', look: 'black hair' }] };
   const plain = await prepareRender({ dir: configDir, configDir, project: kaiProject, page: noRefPage, config, opts: {} });
   assert.equal(plain.workflow, 'normal.json');
   assert.equal(plain.snapref.enabled, false);
 
-  const refPage = mkPage([item('c1', 'coat')]);
+  const refPage = mkPage([item('c1', 'coat')], [{ ref: 'rin', variant: 'coat' }]);
   const noRefFlag = await prepareRender({ dir: configDir, configDir, project, page: refPage, config, opts: { 'no-ref': true } });
   assert.equal(noRefFlag.workflow, 'normal.json');
 

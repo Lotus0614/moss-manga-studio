@@ -251,14 +251,8 @@ export function normalizePage(raw = {}) {
     }
   }
 
-  // 本页角色：独立于角色框；老页面没有 cast 字段时按旧规则从 character 框迁移
-  const cast = Array.isArray(raw.cast)
-    ? normalizeCast(raw.cast)
-    : normalizeCast(
-        items
-          .filter((it) => it.type === 'character' && it.ref && it.castAt !== 'item')
-          .map((it) => ({ ref: it.ref, variant: it.variant || '' }))
-      );
+  // 本页角色只认 page.cast；和 character 框完全独立，不做旧数据迁移
+  const cast = normalizeCast(raw.cast);
 
   const page = {
     id: raw.id || uid('pg'),

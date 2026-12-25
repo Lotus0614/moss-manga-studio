@@ -3,6 +3,7 @@
 
 import {
   html,
+  Fragment,
   api,
   apiPost,
   apiPut,
@@ -25,6 +26,7 @@ import ItemForm from '../components/item-form.mjs';
 import { TYPES, itemType } from '../../config/manga.mjs';
 import { PromptPanel, HistoryPanel, ChangesPanel } from '../components/workbench.mjs';
 import EditModal from '../components/edit-modal.mjs';
+import { Button, FormField, Icon, IconButton, Modal, Select } from '../components/ui.mjs';
 import { exportLongImage, exportPdf, exportZip, pagesInRange } from '../components/export.mjs';
 import { compilePage } from '../../core/compile.mjs';
 import { useLivePage } from '../realtime.mjs';
@@ -656,7 +658,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
 
   const workbenchBody =
     tab === 'prompt'
-      ? html`<${PromptPanel} compiled=${compiled} warnings=${warnings} />`
+      ? html`<${PromptPanel} compiled=${compiled} warnings=${warnings} page=${page} />`
       : tab === 'history'
         ? html`<${HistoryPanel} versions=${versions} current=${current} onPick=${pickVersion} />`
         : html`<${ChangesPanel} changes=${changes} onReload=${loadChanges} onAck=${confirmChanges} />`;
@@ -671,6 +673,10 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
     : exportPicked.length
       ? '这段页码里还没有图'
       : '这个范围里没有页面';
+  const exportPageOptions = exportSorted.map((p) => ({
+    value: p.index,
+    label: `第 ${p.index} 页${p.title ? ` · ${p.title}` : ''}`,
+  }));
 
   return html`<div class="editor">
     <aside class="rail">
@@ -686,14 +692,16 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
         )}
       </div>
       <div class="rail-foot">
-        <button class="btn sm grow" onClick=${addPage}>＋ 新页</button>
-        <button class="btn sm ghost" onClick=${removePage}>删</button>
+        <${Button} size="sm" class="grow" icon="plus" onClick=${addPage}>新页</${Button}>
+        <${IconButton} icon="trash" label="删除当前页" variant="danger" size="sm" onClick=${removePage} />
       </div>
     </aside>
 
     ${dockCollapsed
       ? html`<aside class="wb collapsed">
-          <button class="wb-expand" title="展开工作台" onClick=${() => setDockCollapsed(false)}>›</button>
+          <button class="wb-expand" title="展开工作台" aria-label="展开工作台" onClick=${() => setDockCollapsed(false)}>
+            <${Icon} name="chevron-right" size=${16} />
+          </button>
           ${TABS.map(
             ([key, label]) => html`<div
               class=${cls('wb-vtab', tab === key && 'on')}
@@ -714,7 +722,9 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
               </div>`
             )}
             <div class="spacer"></div>
-            <button class="wb-fold" title="收起工作台" onClick=${() => setDockCollapsed(true)}>‹</button>
+            <button class="wb-fold" title="收起工作台" aria-label="收起工作台" onClick=${() => setDockCollapsed(true)}>
+              <${Icon} name="chevron-left" size=${16} />
+            </button>
           </div>
           <div class="wb-body">${workbenchBody}</div>
           <div class="wb-foot" title=${version ? `${version.id} · seed ${version.seed}` : '还没有生成过'}>
@@ -725,35 +735,40 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
     <section class="work">
       <div class="work-head">
         <input
-          class="input"
-          style="width:160px;border-color:var(--line);padding:2px 6px;font-size:12px"
+          class="input page-title"
           value=${page.title || ''}
           placeholder=${`第 ${page.index} 页`}
           onInput=${(e) => mutate({ title: e.currentTarget.value })}
         />
         <span class="meta">${page.size[0]}×${page.size[1]} · ${page.items.length} 项 · rev ${page.rev}</span>
         ${errors.length
-          ? html`<span class="tag" style="background:var(--danger);color:#fff">${errors.length} 个错误</span>`
+          ? html`<span class="tag bad">${errors.length} 个错误</span>`
           : warns.length
             ? html`<span class="tag">${warns.length} 个提醒</span>`
             : null}
         <div class="spacer"></div>
         <div class="head-group actions">
-          <button class="btn ghost" onClick=${undo} title="Ctrl+Z">撤销</button>
-          <button class="btn ghost" onClick=${openExport}>导出</button>
+          <${IconButton} icon="undo" label="撤销" title="撤销 (Ctrl+Z)" variant="ghost" onClick=${undo} />
+          <${Button} variant="ghost" icon="download" onClick=${openExport}>导出</${Button}>
           ${canEdit
-            ? html`<button
-                class="btn accent"
+            ? html`<${Button}
+                class="edit-cta"
+                icon="wand"
                 disabled=${generating || !editBase}
                 title=${editBase ? `修 v${String(editBase.id).replace(/^v/, '')} 这一版（弹出涂鸦框选）` : '这一页还没有渲染图'}
                 onClick=${openEdit}
               >
                 ${editing ? '修图中…' : '修图'}
-              </button>`
+              </${Button}>`
             : null}
-          <button class="btn inv" disabled=${errors.length > 0 || generating} onClick=${generate}>
+          <${Button}
+            variant="primary"
+            icon="sparkles"
+            disabled=${errors.length > 0 || generating}
+            onClick=${generate}
+          >
             ${generating && !editing ? (queuedHere ? '排队中' : '生成中…') : '生成'}
-          </button>
+          </${Button}>
         </div>
       </div>
 
@@ -806,7 +821,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
           >${showBoxes ? '隐藏布局信息' : '展示布局信息'}</button>
           <span class="tools-sep"></span>
           <div class="view-menu" onPointerEnter=${openView} onPointerLeave=${scheduleCloseView}>
-            <span class="view-trigger">视图<span class="caret">▾</span></span>
+            <span class="view-trigger">视图<${Icon} name="chevron-down" size=${12} /></span>
             ${viewOpen
               ? html`<div class="head-pop">
                   <label class="pop-row">
@@ -822,9 +837,13 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
                   </label>
                   <label class="pop-row">
                     <span>网格</span>
-                    <select class="select" style="width:76px;padding:2px 18px 2px 6px;font-size:11px" value=${grid} onChange=${(e) => setGrid(Number(e.currentTarget.value))}>
-                      ${[1, 2, 4, 8, 16].map((n) => html`<option value=${n}>${n}px</option>`)}
-                    </select>
+                    <${Select}
+                      class="view-grid-select"
+                      size="sm"
+                      value=${grid}
+                      options=${[1, 2, 4, 8, 16].map((n) => ({ value: n, label: `${n}px` }))}
+                      onChange=${(v) => setGrid(Number(v))}
+                    />
                   </label>
                 </div>`
               : null}
@@ -833,10 +852,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
 
         <div class="canvas-ctrl bottom">
           ${TYPES.map(
-            (t) => html`<button class="btn" onClick=${() => addItem(t.key)}>
-              <svg class="plus" width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true"><path d="M5 1v8M1 5h8" /></svg>
-              ${t.label}
-            </button>`
+            (t) => html`<${Button} icon="plus" onClick=${() => addItem(t.key)}>${t.label}</${Button}>`
           )}
         </div>
 
@@ -853,21 +869,25 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
     <aside class="inspect">
       <div class="inspect-head">${multi ? `已选 ${selectedIds.length} 项` : selected ? `${itemType(selected.type)?.label || selected.type}属性` : '页面属性'}</div>
       <div class="inspect-body">${multi
-        ? html`<div class="col">
-            <div class="hint">多选：可以直接在画布上整体拖动，右侧不提供逐项编辑。Shift + 点击可加减选。</div>
-            <div class="col" style="gap:3px">
+        ? html`<div class="inspect-card">
+            <div class="inspect-card-title">
+              已选 ${selectedIds.length} 项
+              <span class="count">可整体拖动</span>
+            </div>
+            <div class="hint">直接在画布上拖动即可移动；Shift + 点击加减选，右侧不逐项编辑。</div>
+            <div class="col" style="gap:4px">
               ${selectedIds.map((id) => {
                 const it = page.items.find((one) => one.id === id);
                 if (!it) return null;
-                return html`<div class="rowitem" onClick=${() => select({ kind: it.type, id })}>
-                  <span class="mono small">${itemType(it.type)?.label || it.type}</span>
+                return html`<div class=${cls('rowitem', `type-${it.type}`)} key=${id} onClick=${() => select({ kind: it.type, id })}>
+                  <span class="row-type">${itemType(it.type)?.label || it.type}</span>
                   <span class="grow ellipsis">${(it.note || it.text || it.desc || it.caption || '（空）').slice(0, 40)}</span>
                 </div>`;
               })}
             </div>
             <div class="row">
-              <button class="btn sm ghost grow" onClick=${() => setSelection(null)}>取消选择</button>
-              <button class="btn sm ghost" onClick=${() => removeItems(selectedIds)}>删除</button>
+              <${Button} size="sm" variant="ghost" icon="x" class="grow" onClick=${() => setSelection(null)}>取消选择</${Button}>
+              <${Button} size="sm" variant="danger" icon="trash" onClick=${() => removeItems(selectedIds)}>删除</${Button}>
             </div>
           </div>`
         : selected
@@ -882,74 +902,72 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
           : html`<${PagePanel} slug=${projectId} page=${page} mutate=${mutate} setSelection=${select} characters=${characters} />`}</div>
     </aside>
 
-    ${showExport
-      ? html`<div class="modal-mask" onClick=${(e) => e.target === e.currentTarget && !exporting && setShowExport(false)}>
-          <div class="modal export-modal">
-            <header>导出</header>
-            <div class="body">
-              <div class="export-range">
-                <div class="field">
-                  <label>起始页</label>
-                  <select
-                    class="select"
-                    value=${exportRange.from}
-                    onChange=${(e) => {
-                      const from = Number(e.currentTarget.value);
-                      setExportRange({ from, to: Math.max(from, exportRange.to) });
-                    }}
-                  >
-                    ${exportSorted.map((p) => html`<option value=${p.index}>${`第 ${p.index} 页${p.title ? ` · ${p.title}` : ''}`}</option>`)}
-                  </select>
-                </div>
-                <div class="field">
-                  <label>结束页</label>
-                  <select
-                    class="select"
-                    value=${exportRange.to}
-                    onChange=${(e) => {
-                      const to = Number(e.currentTarget.value);
-                      setExportRange({ from: Math.min(exportRange.from, to), to });
-                    }}
-                  >
-                    ${exportSorted.map((p) => html`<option value=${p.index}>${`第 ${p.index} 页${p.title ? ` · ${p.title}` : ''}`}</option>`)}
-                  </select>
-                </div>
-              </div>
+    <${Modal}
+      open=${showExport}
+      title="导出"
+      onClose=${() => setShowExport(false)}
+      closeDisabled=${exporting}
+      class="export-modal"
+      footer=${html`<${Fragment}>
+        <${Button} variant="ghost" disabled=${exporting} onClick=${() => setShowExport(false)}>取消</${Button}>
+        <${Button}
+          variant="primary"
+          icon="download"
+          disabled=${exporting || !exportWithImage}
+          onClick=${() => doExport()}
+        >
+          ${exporting ? '导出中…' : '导出'}
+        </${Button}>
+      </${Fragment}>`}
+    >
+      <div class="export-range">
+        <${FormField} label="起始页">
+          <${Select}
+            value=${exportRange.from}
+            options=${exportPageOptions}
+            onChange=${(v) => {
+              const from = Number(v);
+              setExportRange({ from, to: Math.max(from, exportRange.to) });
+            }}
+          />
+        </${FormField}>
+        <${FormField} label="结束页">
+          <${Select}
+            value=${exportRange.to}
+            options=${exportPageOptions}
+            onChange=${(v) => {
+              const to = Number(v);
+              setExportRange({ from: Math.min(exportRange.from, to), to });
+            }}
+          />
+        </${FormField}>
+      </div>
 
-              <div class="field">
-                <label>导出方式</label>
-                <div class="seg">
-                  <button class=${cls('seg-item', exportKind === 'pdf' && 'on')} onClick=${() => setExportKind('pdf')}>PDF 每页一张</button>
-                  <button class=${cls('seg-item', exportKind === 'long' && 'on')} onClick=${() => setExportKind('long')}>单张长图 PNG</button>
-                  <button class=${cls('seg-item', exportKind === 'zip' && 'on')} onClick=${() => setExportKind('zip')}>ZIP 图片包</button>
-                </div>
-              </div>
+      <div class="field">
+        <label>导出方式</label>
+        <div class="seg">
+          <button class=${cls('seg-item', exportKind === 'pdf' && 'on')} onClick=${() => setExportKind('pdf')}>PDF 每页一张</button>
+          <button class=${cls('seg-item', exportKind === 'long' && 'on')} onClick=${() => setExportKind('long')}>单张长图 PNG</button>
+          <button class=${cls('seg-item', exportKind === 'zip' && 'on')} onClick=${() => setExportKind('zip')}>ZIP 图片包</button>
+        </div>
+      </div>
 
-              ${exportKind === 'pdf'
-                ? html`<div class="field">
-                    <label>打开密码（可留空）</label>
-                    <input
-                      class="input"
-                      type="password"
-                      autocomplete="new-password"
-                      value=${exportPassword}
-                      placeholder="留空 = 不加密"
-                      onInput=${(e) => setExportPassword(e.currentTarget.value)}
-                    />
-                  </div>`
-                : null}
+      ${exportKind === 'pdf'
+        ? html`<div class="field">
+            <label>打开密码（可留空）</label>
+            <input
+              class="input"
+              type="password"
+              autocomplete="new-password"
+              value=${exportPassword}
+              placeholder="留空 = 不加密"
+              onInput=${(e) => setExportPassword(e.currentTarget.value)}
+            />
+          </div>`
+        : null}
 
-              <div class="hint">${exportSummary}</div>
-            </div>
-            <footer>
-              <button class="btn ghost" disabled=${exporting} onClick=${() => setShowExport(false)}>取消</button>
-              <button class="btn inv" disabled=${exporting || !exportWithImage} onClick=${() => doExport()}>
-                ${exporting ? '导出中…' : '导出'}
-              </button>
-            </footer>
-          </div>
-        </div>`
-      : null}
+      <div class="hint">${exportSummary}</div>
+    </${Modal}>
 
     <${EditModal}
       open=${editOpen}

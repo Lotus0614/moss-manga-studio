@@ -4,12 +4,13 @@
 // 标了 advanced 的字段（summary.meta / summary.caption）收在「高级选项」里。
 // 控件和格子表单共用 item-form 的 Field：tags / palette 这类才不会被当成文本框。
 
-import { html, toast, useState } from '../lib.mjs';
+import { html, cls, toast, useState } from '../lib.mjs';
 import { PAGE, itemType } from '../../config/manga.mjs';
 import { castOfPage } from '../../core/characters.mjs';
 import { resolveCharacterReference } from '../../core/references.mjs';
 import { Field } from './item-form.mjs';
 import AdvancedBox, { splitFields } from './advanced.mjs';
+import { Select } from './ui.mjs';
 
 export default function PagePanel({ slug, page, mutate, setSelection, characters = [] }) {
   const [hoverRef, setHoverRef] = useState(null);
@@ -75,66 +76,80 @@ export default function PagePanel({ slug, page, mutate, setSelection, characters
     });
   }
 
-  return html`<div class="col">
-    ${basicFields.map(renderField)}
+  return html`<div class="col inspect-cards">
+    <section class="inspect-card">
+      <div class="inspect-card-title">页面设置</div>
+      <div class="col" style="gap:12px">
+        ${basicFields.map(renderField)}
+        ${advancedFields.length
+          ? html`<${AdvancedBox} key=${page.id} fields=${advancedFields} source=${page}>
+              ${advancedFields.map(renderField)}
+            </${AdvancedBox}>`
+          : null}
+      </div>
+    </section>
 
-    ${advancedFields.length
-      ? html`<${AdvancedBox} key=${page.id} fields=${advancedFields} source=${page}>
-          ${advancedFields.map(renderField)}
-        </${AdvancedBox}>`
-      : null}
+    <section class="inspect-card">
+      <div class="inspect-card-title">
+        本页角色
+        <span class="count">${cast.length}</span>
+      </div>
+      ${characters.length
+        ? html`<div class="col" style="gap:6px">
+            ${characters.map((char) => {
+              const entry = castOf(char.id);
+              const active = Boolean(entry);
+              const variants = Array.isArray(char.variants) ? char.variants : [];
+              const currentVariant = entry?.variant || '';
+              return html`<div
+                class=${`cast-pick ${active ? 'on' : ''}`}
+                key=${char.id}
+                onMouseEnter=${(e) => showRefPreview(e, char)}
+                onMouseLeave=${() => setHoverRef(null)}
+              >
+                <label class="cast-pick-main">
+                  <input
+                    type="checkbox"
+                    checked=${active}
+                    onChange=${(e) => toggleCharacter(char, e.currentTarget.checked)}
+                  />
+                  <span class="grow ellipsis" title=${char.name || char.id}>${char.name || char.id}</span>
+                </label>
+                ${variants.length
+                  ? html`<${Select}
+                      class="cast-pick-variant"
+                      size="sm"
+                      value=${currentVariant}
+                      disabled=${!active}
+                      options=${[
+                        { value: '', label: '基础' },
+                        ...variants.map((variant) => ({ value: variant.id, label: variant.name || variant.id })),
+                      ]}
+                      onChange=${(v) => setVariant(char, v || '')}
+                    />`
+                  : html`<span class="mono small">${char.id}</span>`}
+              </div>`;
+            })}
+          </div>`
+        : html`<span class="hint">项目还没有角色，点顶栏「角色表」添加。</span>`}
+    </section>
 
-    <div class="divider"></div>
-    <span class="label">本页角色</span>
-    ${characters.length
-      ? html`<div class="col" style="gap:4px">
-          ${characters.map((char) => {
-            const entry = castOf(char.id);
-            const active = Boolean(entry);
-            const variants = Array.isArray(char.variants) ? char.variants : [];
-            const currentVariant = entry?.variant || '';
-            return html`<div
-              class=${`cast-pick ${active ? 'on' : ''}`}
-              key=${char.id}
-              onMouseEnter=${(e) => showRefPreview(e, char)}
-              onMouseLeave=${() => setHoverRef(null)}
-            >
-              <label class="cast-pick-main">
-                <input
-                  type="checkbox"
-                  checked=${active}
-                  onChange=${(e) => toggleCharacter(char, e.currentTarget.checked)}
-                />
-                <span class="grow ellipsis">${char.name || char.id}</span>
-              </label>
-              ${variants.length
-                ? html`<select
-                    class="select cast-pick-variant"
-                    value=${currentVariant}
-                    disabled=${!active}
-                    onChange=${(e) => setVariant(char, e.currentTarget.value)}
-                  >
-                    <option value="">基础</option>
-                    ${variants.map((variant) => html`<option value=${variant.id}>${variant.name || variant.id}</option>`)}
-                  </select>`
-                : html`<span class="mono small">${char.id}</span>`}
-            </div>`;
-          })}
-        </div>`
-      : html`<span class="hint">项目还没有角色，点顶栏「角色表」添加。</span>`}
-
-    <div class="divider"></div>
-    <span class="label">本页内容（点选编辑）</span>
-    <div class="col" style="gap:3px">
-      ${page.items.length
-        ? page.items.map(
-            (it, i) => html`<div class="rowitem" onClick=${() => setSelection({ kind: it.type, id: it.id })}>
-              <span class="mono small">${itemType(it.type)?.label || it.type}${it.type === 'panel' ? i + 1 : ''}</span>
-              <span class="grow ellipsis">${(it.text || it.caption || it.ref || '（空）').slice(0, 40)}</span>
-            </div>`
-          )
-        : html`<span class="hint">还没有内容，用画布右下角的按钮加一个。</span>`}
-    </div>
+    <section class="inspect-card">
+      <div class="inspect-card-title">
+        本页内容
+        <span class="count">${page.items.length}</span>
+      </div>
+      <div class="col" style="gap:4px">
+        ${page.items.length
+          ? page.items.map(
+              (it, i) => html`<div class=${cls('rowitem', `type-${it.type}`)} key=${it.id || i} onClick=${() => setSelection({ kind: it.type, id: it.id })}>
+                <span class="row-type">${itemType(it.type)?.label || it.type}${it.type === 'panel' ? i + 1 : ''}</span>
+                <span class="grow ellipsis">${(it.text || it.caption || it.ref || it.note || '（空）').slice(0, 40)}</span>
+              </div>`
+            )
+          : html`<span class="hint">还没有内容，用画布右下角的按钮加一个。</span>`}
+      </div>
+    </section>
 
     ${hoverRef
       ? html`<div

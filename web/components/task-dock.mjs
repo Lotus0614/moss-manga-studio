@@ -4,6 +4,7 @@
 // 刻意不显示百分比：那个数字本来就不可信，显示状态文字更实在。
 
 import { html, api, cls, go } from '../lib.mjs';
+import { Icon, IconButton } from './ui.mjs';
 import {
   clearFinished,
   queueAhead,
@@ -73,15 +74,16 @@ export default function TaskDock() {
     return html`<button
       class="task-chip collapsed"
       title="展开任务队列"
+      aria-label="展开任务队列"
       onClick=${() => setDockCollapsed(false)}
-    >${active ? html`<span class="task-spin"></span>` : '⇱'}</button>`;
+    >${active ? html`<span class="task-spin"></span>` : html`<${Icon} name="list" size=${16} />`}</button>`;
   }
 
   return html`<div class="task-dock">
     <button class=${cls('task-chip', active > 0 && 'busy')} onClick=${() => setDockOpen(!open)}>
       <span class="task-chip-label">任务</span>
       ${active > 0 ? html`<span class="task-count">${active}</span>` : null}
-      <span class="task-caret">${open ? '▾' : '▸'}</span>
+      <${Icon} name=${open ? 'chevron-down' : 'chevron-right'} size=${14} />
     </button>
 
     ${open
@@ -91,7 +93,7 @@ export default function TaskDock() {
             ${active ? html`<span class="task-count">${active} 个在跑</span>` : null}
             <div class="spacer"></div>
             <button class="task-link" onClick=${() => clearFinished()}>清空已完成</button>
-            <button class="task-link" title="收起" onClick=${() => setDockCollapsed(true)}>✕</button>
+            <${IconButton} icon="x" label="收起任务队列" variant="ghost" size="sm" class="task-close" onClick=${() => setDockCollapsed(true)} />
           </div>
           ${connected ? null : html`<div class="task-offline">连接中断，重连中…</div>`}
           <div class="task-list">

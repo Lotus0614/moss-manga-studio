@@ -133,55 +133,52 @@ test('两种旁白：白框与裸字互不混淆', () => {
   assert.ok(!/rectangular box/i.test(bare.caption), bare.caption);
 });
 
-test('character 类型：格子文案由作者写全；本页角色表由 page.cast 单独控制', () => {
+test('character 类型：角色提示词位置只分「当前 / 页面级」，和本页角色互相独立', () => {
   const project = { characters: [{ id: 'shion', name: 'CHARACTER ONE - SHION', look: 'long silver hair' }] };
   const page = createPage({ size: SIZE });
-  page.cast = [{ ref: 'shion' }];
+  page.cast = [];
   page.items = [
     createPanelItem({ bbox: [8, 8, 760, 800], desc: 'room' }),
     { type: 'character', id: 'c1', ref: 'shion', bbox: [560, 900, 740, 1200], desc: 'CHARACTER ONE - SHION, inside PANEL ONE only, kneeling' },
   ];
+
+  // 默认（未写 castAt）= 页面级：外貌不进当前格，进 summary 角色表
   const out = compilePage(page, project);
   const item = out.doc.items.find((i) => i.label === 'character');
-
-  // 格子里的文案就是作者写的那段，不再自动拼「character 名字: 外貌」
   assert.ok(item.caption.startsWith('CHARACTER ONE - SHION, inside PANEL ONE only, kneeling'), item.caption);
   assert.ok(!/^character CHARACTER/i.test(item.caption), '不该再自动加 character 前缀');
-  assert.ok(!item.caption.includes('long silver hair'), '外貌不该进格子');
+  assert.ok(!item.caption.includes('long silver hair'), '页面级时外貌不该进当前格');
+  assert.ok(/CHARACTERS IN THIS PAGE/.test(out.doc.summary.caption), out.doc.summary.caption);
+  assert.ok(out.doc.summary.caption.includes('CHARACTER ONE - SHION: long silver hair'), out.doc.summary.caption);
 
-  // 外貌只在 summary 的角色表里出现一次（来自 page.cast）
-  assert.ok(/CHARACTERS IN THIS PAGE/.test(out.doc.summary.caption));
-  assert.ok(out.doc.summary.caption.includes('CHARACTER ONE - SHION: long silver hair'));
+  // 多个页面级角色框 + 本页角色重复：按 ref|variant 去重，只出现一行
+  const dup = compilePage(
+    { ...page, cast: [{ ref: 'shion' }], items: [page.items[0], page.items[1], { ...page.items[1], id: 'c2' }] },
+    project,
+  );
+  assert.equal((dup.doc.summary.caption.match(/CHARACTER ONE - SHION:/g) || []).length, 1, dup.doc.summary.caption);
+
+  // 显式选「页面级」同默认
+  const explicitSummary = compilePage({ ...page, items: [page.items[0], { ...page.items[1], castAt: 'summary' }] }, project);
+  assert.ok(explicitSummary.doc.summary.caption.includes('CHARACTER ONE - SHION: long silver hair'));
+
+  // 选「当前」：外貌拼进这一格的 caption；不选本页角色时 summary 里不出现
+  const atItem = compilePage({ ...page, cast: [], items: [page.items[0], { ...page.items[1], castAt: 'item' }] }, project);
+  const atItemBox = atItem.doc.items.find((i) => i.label === 'character');
+  assert.equal(atItemBox.caption, 'CHARACTER ONE - SHION, inside PANEL ONE only, kneeling. long silver hair.');
+  assert.ok(!/CHARACTERS IN THIS PAGE/.test(atItem.doc.summary.caption), '当前格方式不自动进 summary 角色表');
+
+  // 选择了本页角色是独立来源：即使当前格选了「当前」，summary 仍由本页角色带出外貌
+  const bothSources = compilePage(
+    { ...page, cast: [{ ref: 'shion' }], items: [page.items[0], { ...page.items[1], castAt: 'item' }] },
+    project,
+  );
+  assert.equal(bothSources.doc.items.find((i) => i.label === 'character').caption, 'CHARACTER ONE - SHION, inside PANEL ONE only, kneeling. long silver hair.');
+  assert.ok(bothSources.doc.summary.caption.includes('CHARACTER ONE - SHION: long silver hair'));
 
   // 没写 desc 就不出图
   page.items[1] = { type: 'character', id: 'c2', ref: 'shion', bbox: [560, 900, 740, 1200] };
   assert.equal(compilePage(page, project).doc.items.filter((i) => i.label === 'character').length, 0);
-
-  // 角色框和本页角色解绑：清空 cast 后，即使还有角色框也不进角色表
-  const solo = compilePage({ ...page, cast: [], items: [page.items[0], { ...page.items[1], desc: 'CHARACTER ONE - SHION, inside PANEL ONE only' }] }, project);
-  assert.equal(solo.doc.items.find((i) => i.label === 'character').caption, 'CHARACTER ONE - SHION, inside PANEL ONE only.');
-  assert.ok(!/CHARACTERS IN THIS PAGE/.test(solo.doc.summary.caption), '角色框不自动进本页角色表');
-
-  // 「角色信息位置」选「当前 Item」：外貌直接拼进这一格的 caption；要不要进 summary 只看 page.cast
-  page.items[1] = {
-    type: 'character',
-    id: 'c4',
-    ref: 'shion',
-    castAt: 'item',
-    bbox: [560, 900, 740, 1200],
-    desc: 'CHARACTER ONE - SHION, injured, blood on her cheek',
-  };
-  const off = compilePage({ ...page, cast: [{ ref: 'shion' }] }, project);
-  const offItem = off.doc.items.find((i) => i.label === 'character');
-  assert.equal(offItem.caption, 'CHARACTER ONE - SHION, injured, blood on her cheek. long silver hair.');
-  assert.ok(/CHARACTERS IN THIS PAGE/.test(off.doc.summary.caption), 'summary 仍由 page.cast 控制');
-  assert.ok(off.doc.summary.caption.includes('CHARACTER ONE - SHION: long silver hair'));
-
-  // 「两者都加」：格子自带外貌
-  page.items[1] = { ...page.items[1], castAt: 'both' };
-  const both = compilePage(page, project);
-  const bothItem = both.doc.items.find((i) => i.label === 'character');
-  assert.equal(bothItem.caption, 'CHARACTER ONE - SHION, injured, blood on her cheek. long silver hair.');
 });
 test('变种：基础 + 差分拼成一份外貌，角色表按 ref|variant 去重', () => {
   const project = {

@@ -1,9 +1,10 @@
 // 项目设置：新建页默认值 + 项目级工作流参数（留空 = 跟随全局）。
 // 参数列表同样由工作流占位符生成，代码不认识具体名字。
 
-import { html, api, apiPut, useState, useEffect, toast } from '../lib.mjs';
+import { html, Fragment, api, apiPut, useState, useEffect, toast } from '../lib.mjs';
 import { pageField, optionsOf } from '../../config/manga.mjs';
 import { isSnaprefAutoParam } from '../../core/references.mjs';
+import { Button, FormField, Modal, PanelBox, ParamField, Select } from './ui.mjs';
 
 const AUTO = ['prompt', 'width', 'height', 'seed', 'image'];
 
@@ -73,96 +74,82 @@ export default function ProjectSettings({ slug, open, onClose, onSaved, onOpenGl
     }
   }
 
-  return html`<div class="modal-mask" onClick=${(e) => e.target === e.currentTarget && onClose?.()}>
-    <div class="modal wide">
-      <header>
-        项目设置
-        <div class="spacer" style="flex:1"></div>
-        <button class="btn sm ghost" onClick=${onClose}>关闭</button>
-      </header>
-      <div class="body">
-        <div class="field">
-          <label>项目名</label>
-          <input class="input" value=${form.name} onInput=${(e) => setForm({ ...form, name: e.currentTarget.value })} />
-        </div>
+  return html`<${Modal}
+    open=${open}
+    title="项目设置"
+    onClose=${onClose}
+    width="wide"
+    closeDisabled=${busy}
+    footer=${html`<${Fragment}>
+      <${Button} variant="ghost" disabled=${busy} onClick=${onClose}>取消</${Button}>
+      <${Button} variant="primary" disabled=${busy} onClick=${save}>${busy ? '保存中…' : '保存'}</${Button}>
+    </${Fragment}>`}
+  >
+    <${PanelBox} title="项目信息">
+      <${FormField} label="项目名">
+        <input class="input" value=${form.name} onInput=${(e) => setForm({ ...form, name: e.currentTarget.value })} />
+      </${FormField}>
 
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-          <div class="field">
-            <label>默认画风</label>
-            <select class="select" value=${form.style} onChange=${(e) => setForm({ ...form, style: e.currentTarget.value })}>
-              ${STYLES.map((option) => html`<option value=${option.value}>${option.label}</option>`)}
-            </select>
-          </div>
-        </div>
-
-        <div class="field">
-          <label>默认文字排版</label>
+      <div class="row2">
+        <${FormField} label="默认画风">
+          <${Select}
+            value=${form.style}
+            options=${STYLES.map((option) => ({ value: option.value, label: option.label }))}
+            onChange=${(v) => setForm({ ...form, style: v || 'mono' })}
+          />
+        </${FormField}>
+        <${FormField} label="默认文字排版">
           <div class="row">
             <button class=${`chip ${form.vertical ? 'on' : 'ghost'}`} onClick=${() => setForm({ ...form, vertical: true })}>全部竖排</button>
             <button class=${`chip ${form.vertical ? 'ghost' : 'on'}`} onClick=${() => setForm({ ...form, vertical: false })}>全部横排</button>
           </div>
-        </div>
-
-        <label class="chk" title="需要配置 SnapRef 工作流；页面渲染时自动带上角色 / 变种的参考图">
-          <input
-            type="checkbox"
-            checked=${form.useRefs}
-            onChange=${(e) => setForm({ ...form, useRefs: e.currentTarget.checked })}
-          />
-          人物参考（SnapRef）：渲染页面时自动带上角色 / 变种参考图
-        </label>
-
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-          <div class="field">
-            <label>画布宽（16 的倍数）</label>
-            <input class="input" type="number" step="16" value=${form.canvas[0]} onInput=${(e) => setForm({ ...form, canvas: [Number(e.currentTarget.value) || 768, form.canvas[1]] })} />
-          </div>
-          <div class="field">
-            <label>画布高（16 的倍数）</label>
-            <input class="input" type="number" step="16" value=${form.canvas[1]} onInput=${(e) => setForm({ ...form, canvas: [form.canvas[0], Number(e.currentTarget.value) || 1280] })} />
-          </div>
-        </div>
-        <span class="hint">只影响之后新建的页面；已有页面尺寸不变。</span>
-
-        <div class="divider"></div>
-        <span class="label">模型设置（工作流参数，留空 = 跟随全局）</span>
-        <span class="hint">参数由当前生图 / SnapRef 工作流的占位符自动列出；例如 LoRA 组合对应 lora_data。</span>
-        ${params.length
-          ? html`<div class="param-grid">
-              ${params.map((p) => {
-                const own = form.params[p.name];
-                const fallback = globalParams[p.name] ?? (p.hasDefault ? p.defaultValue : '');
-                return html`<div class="field" key=${p.name}>
-                  <label>${p.name} <span class="mono">{{${p.name}}}</span></label>
-                  <input
-                    class="input"
-                    type=${p.type === 'number' ? 'number' : 'text'}
-                    value=${own !== undefined ? own : ''}
-                    placeholder=${fallback === '' || fallback === undefined ? '未设置' : `全局：${fallback}`}
-                    onInput=${(e) => {
-                      const raw = e.currentTarget.value;
-                      if (raw === '') return setParam(p.name, undefined);
-                      if (p.type === 'number') return setParam(p.name, Number(raw));
-                      if (p.type === 'boolean') return setParam(p.name, raw === 'true');
-                      return setParam(p.name, raw);
-                    }}
-                  />
-                </div>`;
-              })}
-            </div>`
-          : html`<span class="hint">当前工作流没有可填参数。</span>`}
-
-        <div class="divider"></div>
-        <div class="row">
-          <span class="hint">工作流本身是全局的，这里只覆盖参数值。</span>
-          <div class="spacer"></div>
-          <button class="btn ghost" onClick=${onOpenGlobal}>打开全局设置</button>
-        </div>
+        </${FormField}>
       </div>
-      <footer>
-        <button class="btn ghost" onClick=${onClose}>取消</button>
-        <button class="btn inv" disabled=${busy} onClick=${save}>${busy ? '保存中…' : '保存'}</button>
-      </footer>
-    </div>
-  </div>`;
+
+      <div class="row2">
+        <${FormField} label="画布宽">
+          <input class="input" type="number" step="16" value=${form.canvas[0]} onInput=${(e) => setForm({ ...form, canvas: [Number(e.currentTarget.value) || 768, form.canvas[1]] })} />
+        </${FormField}>
+        <${FormField} label="画布高">
+          <input class="input" type="number" step="16" value=${form.canvas[1]} onInput=${(e) => setForm({ ...form, canvas: [form.canvas[0], Number(e.currentTarget.value) || 1280] })} />
+        </${FormField}>
+      </div>
+      <span class="hint">只影响之后新建的页面，已有页面尺寸不变；宽高取 16 的倍数。</span>
+
+      <label class="chk" title="需要先配置 SnapRef 工作流">
+        <input
+          type="checkbox"
+          checked=${form.useRefs}
+          onChange=${(e) => setForm({ ...form, useRefs: e.currentTarget.checked })}
+        />
+        使用人物参考：渲染时自动带上角色 / 变种参考图
+      </label>
+    </${PanelBox}>
+
+    <${PanelBox} title="模型设置" tag="留空 = 跟随全局">
+      <span class="hint">参数由当前生图 / SnapRef 工作流自动列出。</span>
+      ${params.length
+        ? html`<div class="param-grid">
+            ${params.map((p) => {
+              const own = form.params[p.name];
+              const fallback = globalParams[p.name] ?? (p.hasDefault ? p.defaultValue : '');
+              return html`<${ParamField}
+                key=${p.name}
+                param=${p}
+                value=${own !== undefined ? own : ''}
+                placeholder=${fallback === '' || fallback === undefined ? '未设置' : `全局：${fallback}`}
+                onChange=${(v) => setParam(p.name, v)}
+              />`;
+            })}
+          </div>`
+        : html`<span class="hint">当前工作流没有可填参数。</span>`}
+
+      <div class="divider"></div>
+      <div class="row">
+        <span class="hint">工作流本身是全局的，这里只覆盖参数值。</span>
+        <div class="spacer"></div>
+        <${Button} variant="ghost" icon="settings" onClick=${onOpenGlobal}>打开全局设置</${Button}>
+      </div>
+    </${PanelBox}>
+  </${Modal}>`;
 }

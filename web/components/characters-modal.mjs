@@ -2,7 +2,8 @@
 // 独立入口，和「项目设置」分开；页面上的角色框只存 ref + variant，外貌从这里取。
 // id 一律自动生成，不给手填——它只是存档里的键，用户看的是名字和备注。
 
-import { html, api, apiPost, apiPut, useState, useEffect, toast } from '../lib.mjs';
+import { html, Fragment, api, apiPost, apiPut, useState, useEffect, toast } from '../lib.mjs';
+import { Button, Icon, IconButton, Modal } from './ui.mjs';
 
 function nextId(list, prefix) {
   const used = new Set(list.map((char) => char.id));
@@ -261,15 +262,20 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
     }
   }
 
-  return html`<div class="modal-mask" onClick=${(e) => e.target === e.currentTarget && onClose?.()}>
-    <div class="modal wide">
-      <header>
-        角色表
-        <div class="spacer" style="flex:1"></div>
-        <button class="btn sm ghost" onClick=${onClose}>关闭</button>
-      </header>
-      <div class="body">
-        ${list === null
+  return html`<${Modal}
+    open=${open}
+    title="角色表"
+    onClose=${onClose}
+    width="wide"
+    closeDisabled=${busy || Boolean(working) || Boolean(zoom)}
+    footer=${html`<${Fragment}>
+      <${Button} variant="ghost" disabled=${busy} onClick=${onClose}>取消</${Button}>
+      <${Button} variant="primary" disabled=${busy || Boolean(working) || list === null} onClick=${save}>
+        ${busy ? '保存中…' : '保存'}
+      </${Button}>
+    </${Fragment}>`}
+  >
+    ${list === null
           ? html`<div class="hint">读取中…</div>`
           : rows.length
             ? html`<div class="cast-list">
@@ -291,7 +297,7 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
                         value=${char.note || ''}
                         onInput=${(e) => patch(i, { note: e.currentTarget.value })}
                       />
-                      <button class="btn sm ghost" title="删除角色" onClick=${() => remove(i)}>删除</button>
+                      <${IconButton} icon="trash" label="删除角色" variant="danger" size="sm" onClick=${() => remove(i)} />
                     </header>
 
                     <div class="cast-body">
@@ -312,25 +318,29 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
                             <div class="ref-area">
                               ${refThumb(slug, char.ref, setZoom)}
                               <div class="ref-actions">
-                                <button
-                                  class="btn sm"
+                                <${Button}
+                                  class="ref-gen"
+                                  size="sm"
+                                  icon="refresh"
                                   disabled=${Boolean(working) || busy}
                                   onClick=${() => generateRef(i, null)}
                                 >
                                   ${working === `${cleanId(char.id)}:base` ? '生成中…' : char.ref ? '重新生成' : '生成参考图'}
-                                </button>
-                                <label class="btn sm ghost" style="cursor:pointer">
-                                  上传
-                                  <input
-                                    type="file"
-                                    accept="image/png,image/jpeg,image/webp"
-                                    style="display:none"
-                                    onChange=${(e) => uploadRef(i, null, e)}
-                                  />
-                                </label>
-                                ${char.ref
-                                  ? html`<button class="btn sm ghost" disabled=${Boolean(working)} onClick=${() => clearRef(i, null)}>清除</button>`
-                                  : null}
+                                </${Button}>
+                                <div class="ref-icon-row">
+                                  <label class="icon-btn sm" title="上传参考图" aria-label="上传参考图" style="cursor:pointer">
+                                    <${Icon} name="upload" size=${14} />
+                                    <input
+                                      type="file"
+                                      accept="image/png,image/jpeg,image/webp"
+                                      style="display:none"
+                                      onChange=${(e) => uploadRef(i, null, e)}
+                                    />
+                                  </label>
+                                  ${char.ref
+                                    ? html`<${IconButton} icon="trash" label="清除参考图" variant="danger" size="sm" disabled=${Boolean(working)} onClick=${() => clearRef(i, null)} />`
+                                    : null}
+                                </div>
                               </div>
                             </div>
                           </div>
@@ -359,7 +369,7 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
                                 value=${variant.note || ''}
                                 onInput=${(e) => patchVariant(i, j, { note: e.currentTarget.value })}
                               />
-                              <button class="btn sm ghost" title="删除变种" onClick=${() => removeVariant(i, j)}>×</button>
+                              <${IconButton} icon="x" label="删除变种" variant="danger" size="sm" onClick=${() => removeVariant(i, j)} />
                             </div>
                             <div class="cast-row">
                               <div class="cast-main">
@@ -375,25 +385,29 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
                                 <div class="ref-area">
                                   ${refThumb(slug, variant.ref, setZoom)}
                                   <div class="ref-actions">
-                                    <button
-                                      class="btn sm"
+                                    <${Button}
+                                      class="ref-gen"
+                                      size="sm"
+                                      icon="refresh"
                                       disabled=${Boolean(working) || busy}
                                       onClick=${() => generateRef(i, j)}
                                     >
                                       ${working === `${cleanId(char.id)}:${cleanId(variant.id)}` ? '生成中…' : variant.ref ? '重新生成' : '生成参考图'}
-                                    </button>
-                                    <label class="btn sm ghost" style="cursor:pointer">
-                                      上传
-                                      <input
-                                        type="file"
-                                        accept="image/png,image/jpeg,image/webp"
-                                        style="display:none"
-                                        onChange=${(e) => uploadRef(i, j, e)}
-                                      />
-                                    </label>
-                                    ${variant.ref
-                                      ? html`<button class="btn sm ghost" disabled=${Boolean(working)} onClick=${() => clearRef(i, j)}>清除</button>`
-                                      : null}
+                                    </${Button}>
+                                    <div class="ref-icon-row">
+                                      <label class="icon-btn sm" title="上传参考图" aria-label="上传参考图" style="cursor:pointer">
+                                        <${Icon} name="upload" size=${14} />
+                                        <input
+                                          type="file"
+                                          accept="image/png,image/jpeg,image/webp"
+                                          style="display:none"
+                                          onChange=${(e) => uploadRef(i, j, e)}
+                                        />
+                                      </label>
+                                      ${variant.ref
+                                        ? html`<${IconButton} icon="trash" label="清除参考图" variant="danger" size="sm" disabled=${Boolean(working)} onClick=${() => clearRef(i, j)} />`
+                                        : null}
+                                    </div>
                                   </div>
                                 </div>
                               </div>
@@ -401,7 +415,7 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
                           </div>`,
                         )}
                         <div class="row">
-                          <button class="btn sm ghost" onClick=${() => addVariant(i)}>＋ 变种</button>
+                          <${Button} size="sm" variant="ghost" icon="plus" onClick=${() => addVariant(i)}>变种</${Button}>
                         </div>
                       </div>
                     </div>
@@ -411,18 +425,12 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
             : html`<div class="hint">还没有角色。先在这里定义主角，页面上才能选。</div>`}
 
         <div class="row">
-          <button class="btn ghost" onClick=${add}>＋ 角色</button>
+          <${Button} variant="ghost" icon="plus" onClick=${add}>角色</${Button}>
         </div>
-      </div>
-      <footer>
-        <button class="btn ghost" onClick=${onClose}>取消</button>
-        <button class="btn inv" disabled=${busy || Boolean(working) || list === null} onClick=${save}>${busy ? '保存中…' : '保存'}</button>
-      </footer>
-    </div>
     ${zoom
       ? html`<div class="ref-lightbox" onClick=${() => setZoom('')}>
           <img src=${zoom} alt="" onClick=${(e) => e.stopPropagation()} />
         </div>`
       : null}
-  </div>`;
+  </${Modal}>`;
 }

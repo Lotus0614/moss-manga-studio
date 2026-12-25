@@ -4,8 +4,9 @@
 // 标记本身进画面，靠提示词里的「只改标出来的地方」约束模型。
 // 坐标全部存图片像素（不是屏幕像素），窗口缩放不会把画歪。
 
-import { html, cls, isTypingTarget, useState, useEffect, useRef } from '../lib.mjs';
+import { html, Fragment, cls, isTypingTarget, useState, useEffect, useRef } from '../lib.mjs';
 import { EDIT } from '../../config/manga.mjs';
+import { Button, Modal } from './ui.mjs';
 
 const firstSwatch = (EDIT.swatches || [])[0] || { value: 'red', hex: '#e11d48' };
 
@@ -31,15 +32,10 @@ export default function EditModal({ open, base, onClose, onStart }) {
     setStarting(false);
   }, [open, base?.id]);
 
-  // Esc 关闭、Ctrl+Z 撤回：capture 阶段拦下，别让编辑器把整页撤销掉
+  // Ctrl+Z 撤回：capture 阶段拦下，别让编辑器把整页撤销掉（Esc 关闭由 Modal 统一处理）
   useEffect(() => {
     if (!open) return;
     const onKey = (e) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose?.();
-        return;
-      }
       if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'z') {
         // 在下面的提示词框里打字时，撤销的是刚打的字，不是画上去的标记
         if (isTypingTarget(e.target)) return;
@@ -172,89 +168,89 @@ export default function EditModal({ open, base, onClose, onStart }) {
     return html`<polyline key=${key} points=${shape.points.map(([x, y]) => `${x},${y}`).join(' ')} ...${common} />`;
   }
 
-  return html`<div class="modal-mask" onClick=${(e) => e.target === e.currentTarget && !rendering && onClose?.()}>
-    <div class="modal wide edit-modal">
-      <header>
-        修图
-        ${base?.id ? html`<span class="tag">基于 ${base.id}</span>` : null}
-        <div class="spacer" style="flex:1"></div>
-        <button class="btn sm ghost" disabled=${rendering} onClick=${onClose}>关闭</button>
-      </header>
+  const footer = html`<${Fragment}>
+    <textarea
+      class="textarea"
+      style="min-height:58px"
+      value=${prompt}
+      placeholder="写上具体要改什么，例如：把框里气泡的尾巴删掉"
+      onInput=${(e) => setPrompt(e.currentTarget.value)}
+    ></textarea>
+    <${Button} variant="primary" icon="wand" disabled=${rendering || starting || !prompt.trim()} onClick=${start}>
+      ${starting ? '提交中…' : '开始修'}
+    </${Button}>
+  </${Fragment}>`;
 
-      <div class="body">
-        <div class="edit-tip">
-          在图中框选需要修改的位置，然后写上具体的修改内容；如果需要改多个元素，可以使用不同颜色的框。
-        </div>
-        <div class="edit-tools">
-          <div class="row" style="gap:4px">
-            ${(EDIT.tools || []).map(
-              (item) => html`<button class=${cls('btn sm', tool === item.value && 'inv')} onClick=${() => setTool(item.value)}>
-                ${item.label}
-              </button>`
-            )}
-          </div>
-          <label class="meta" style="display:flex;align-items:center;gap:6px">
-            粗细
-            <input type="range" min="2" max="28" step="1" value=${size} style="width:80px" onInput=${(e) => setSize(Number(e.currentTarget.value))} />
-          </label>
-          <div class="edit-swatches">
-            ${(EDIT.swatches || []).map(
-              (item) => html`<button
-                class=${cls('sw', paint.value === item.value && 'on')}
-                style=${`background:${item.hex}`}
-                title=${item.label}
-                onClick=${() => setPaint({ value: item.value, hex: item.hex })}
-              ></button>`
-            )}
-            <input
-              class="sw-pick"
-              type="color"
-              value=${paint.hex}
-              title="自定义颜色"
-              onInput=${(e) => setPaint({ value: 'custom', hex: e.currentTarget.value })}
-            />
-          </div>
-          <div class="spacer" style="flex:1"></div>
-          <button class="btn sm ghost" disabled=${rendering || !shapes.length} onClick=${() => setShapes((list) => list.slice(0, -1))}>撤回</button>
-          <button class="btn sm ghost" disabled=${rendering || !shapes.length} onClick=${() => setShapes([])}>清空</button>
-        </div>
-
-        <div class="edit-canvas">
-          <img
-            ref=${imgRef}
-            src=${base?.image || ''}
-            alt=""
-            onLoad=${(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
-          />
-          <svg
-            ref=${svgRef}
-            class="edit-draw"
-            viewBox=${`0 0 ${natural.w || 1} ${natural.h || 1}`}
-            onPointerDown=${begin}
-            onPointerMove=${move}
-            onPointerUp=${end}
-            onPointerCancel=${end}
-            onPointerLeave=${end}
-          >
-            ${shapes.map((shape, index) => renderShape(shape, `s${index}`))}
-            ${draft ? renderShape(draft, 'draft') : null}
-          </svg>
-        </div>
-
-      </div>
-
-      <footer class="edit-foot">
-        <textarea
-          class="textarea"
-          style="min-height:58px"
-          value=${prompt}
-          placeholder="写上具体要改什么，例如：把框里气泡的尾巴删掉"
-          onInput=${(e) => setPrompt(e.currentTarget.value)}
-        ></textarea>
-        <button class="btn inv" disabled=${rendering || starting || !prompt.trim()} onClick=${start}>
-          ${starting ? '提交中…' : '开始修'}
-        </button>
-      </footer>
+  return html`<${Modal}
+    open=${open}
+    title="修图"
+    tag=${base?.id ? `基于 ${base.id}` : ''}
+    onClose=${onClose}
+    width="wide"
+    class="edit-modal"
+    closeDisabled=${rendering}
+    footerClass="edit-foot"
+    footer=${footer}
+  >
+    <div class="edit-tip">
+      在图中框选需要修改的位置，然后写上具体的修改内容；如果需要改多个元素，可以使用不同颜色的框。
     </div>
-  </div>`;
+    <div class="edit-tools">
+      <div class="row" style="gap:4px">
+        ${(EDIT.tools || []).map(
+          (item) => html`<${Button}
+            size="sm"
+            variant=${tool === item.value ? 'primary' : 'default'}
+            onClick=${() => setTool(item.value)}
+          >${item.label}</${Button}>`
+        )}
+      </div>
+      <label class="meta" style="display:flex;align-items:center;gap:6px">
+        粗细
+        <input type="range" min="2" max="28" step="1" value=${size} style="width:80px" onInput=${(e) => setSize(Number(e.currentTarget.value))} />
+      </label>
+      <div class="edit-swatches">
+        ${(EDIT.swatches || []).map(
+          (item) => html`<button
+            class=${cls('sw', paint.value === item.value && 'on')}
+            style=${`background:${item.hex}`}
+            title=${item.label}
+            onClick=${() => setPaint({ value: item.value, hex: item.hex })}
+          ></button>`
+        )}
+        <input
+          class="sw-pick"
+          type="color"
+          value=${paint.hex}
+          title="自定义颜色"
+          onInput=${(e) => setPaint({ value: 'custom', hex: e.currentTarget.value })}
+        />
+      </div>
+      <div class="spacer" style="flex:1"></div>
+      <${Button} size="sm" variant="ghost" icon="undo" disabled=${rendering || !shapes.length} onClick=${() => setShapes((list) => list.slice(0, -1))}>撤回</${Button}>
+      <${Button} size="sm" variant="ghost" icon="trash" disabled=${rendering || !shapes.length} onClick=${() => setShapes([])}>清空</${Button}>
+    </div>
+
+    <div class="edit-canvas">
+      <img
+        ref=${imgRef}
+        src=${base?.image || ''}
+        alt=""
+        onLoad=${(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+      />
+      <svg
+        ref=${svgRef}
+        class="edit-draw"
+        viewBox=${`0 0 ${natural.w || 1} ${natural.h || 1}`}
+        onPointerDown=${begin}
+        onPointerMove=${move}
+        onPointerUp=${end}
+        onPointerCancel=${end}
+        onPointerLeave=${end}
+      >
+        ${shapes.map((shape, index) => renderShape(shape, `s${index}`))}
+        ${draft ? renderShape(draft, 'draft') : null}
+      </svg>
+    </div>
+  </${Modal}>`;
 }

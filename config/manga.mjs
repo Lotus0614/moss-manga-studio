@@ -363,9 +363,11 @@ export const MOSS_LABELS = [
 ];
 
 // ---------------------------------------------------------------- 角色
-// 角色格只认「这是谁」（ref）、可选「哪个变种」（variant）和「这一格画什么」（desc，作者写全）。
+// 角色格只认「这是谁」（ref）、可选「哪个变种」（variant）、「这一格画什么」（desc，作者写全），
+// 以及外貌提示词放哪（castAt：当前格 / 页面级 summary，默认页面级）。
 // 外貌存在项目的角色表里，用来拼 summary 末尾的角色表；
-// 本页角色由 page.cast 单独配置（不受角色框绑定），summary 只读 cast；
+// 本页角色由 page.cast 单独配置（不受角色框绑定）；summary 的角色表来自两个独立来源：
+//   page.cast（右栏「本页角色」）+ castAt 是页面级的 character 框，按 ref|variant 去重。
 // 「基础外貌 + 变种外貌」的合并在 core 里做完再送进来，这里只读合并后的 look。
 // 这个文件不知道项目/存档长什么样，通过 resolveCharacter 回调取。
 
@@ -495,22 +497,30 @@ export const PAGE = [
         default: 'mono',
     },
     { key: 'vertical', type: 'bool', label: '全局竖排', default: true },
-    { key: 'scene', type: 'longtext', label: '场景' },
+    {
+        key: 'scene',
+        type: 'longtext',
+        label: '场景',
+        placeholder: '这一页发生在哪里、什么氛围',
+    },
     {
         key: 'note',
         type: 'longtext',
-        label: '备注（中文，整页写给人看的说明；不进提示词）',
+        label: '备注',
+        placeholder: '只给自己看，不进提示词',
     },
     {
         key: 'summaryMeta',
         type: 'tags',
-        label: 'summary.meta（留空 = 用画风自带的）',
+        label: '画面元标签',
+        placeholder: '留空 = 用画风自带的；英文短词',
         advanced: true,
     },
     {
         key: 'summaryCaption',
         type: 'longtext',
-        label: 'summary.caption（填了就整段替换，包括角色表；留空才自动拼）',
+        label: '整页描述覆盖',
+        placeholder: '留空 = 自动拼；填了就整段替换（包括角色表）',
         advanced: true,
     },
 ];
@@ -528,16 +538,18 @@ const BASE_FIELDS = [
     {
         key: 'note',
         type: 'longtext',
-        label: '备注（中文，说明这一格是干什么的；不进提示词）',
+        label: '备注',
+        placeholder: '只给自己看，不进提示词',
     },
     {
         key: 'caption',
         type: 'longtext',
-        label: 'caption（添加后会覆盖所有的普通选项！）',
+        label: '整段描述覆盖',
+        placeholder: '填了就替换自动拼的画面描述',
         advanced: true,
     },
-    { key: 'tags', type: 'tags', label: 'tags', advanced: true },
-    { key: 'palette', type: 'palette', label: 'palette', advanced: true },
+    { key: 'tags', type: 'tags', label: '标签', advanced: true },
+    { key: 'palette', type: 'palette', label: '配色板', advanced: true },
 ];
 
 export const TYPES = [
@@ -549,7 +561,8 @@ export const TYPES = [
             {
                 key: 'desc',
                 type: 'longtext',
-                label: '画面描述（开头自己写 PANEL 编号和位置）',
+                label: '画面描述',
+                placeholder: '开头写 PANEL 编号和位置',
                 required: true,
             },
             {
@@ -617,9 +630,9 @@ export const TYPES = [
             {
                 key: 'variant',
                 type: 'enum',
-                label: '变种（服装 / 裸体 / 年龄阶段，选项来自角色表）',
+                label: '变种',
                 canvas: true,
-                // 角色框里的变种只影响这一格的画面描述；本页角色表由右栏「本页角色」单独配置
+                // 角色框里的变种只影响这一格的外貌；本页角色表由右栏「本页角色」单独配置
                 options: ({ item, characters }) => {
                     const owner = (characters || []).find(
                         (char) => char.id === item?.ref,
@@ -645,20 +658,20 @@ export const TYPES = [
             {
                 key: 'desc',
                 type: 'longtext',
-                label: '这一格的画面（自己写全：编号 + 名字 + 位置 + 姿势）',
+                label: '这一格的画面',
+                placeholder: '编号 + 名字 + 位置 + 姿势',
                 required: true,
             },
             {
                 key: 'castAt',
                 type: 'enum',
-                label: '外貌追加到这一格',
+                label: '角色提示词位置',
                 options: [
-                    { value: 'summary', label: '不追加' },
-                    { value: 'item', label: '追加到这一格' },
-                    { value: 'both', label: '追加到这一格（兼容）' },
+                    { value: 'item', label: '当前' },
+                    { value: 'summary', label: '页面级' },
                 ],
                 default: 'summary',
-                hint: '本页角色表由右栏「本页角色」单独配置，和角色框无关。',
+                hint: '当前：外貌拼进这一格；页面级：外貌进整页 summary（自动去重）。和「本页角色」互不影响。',
             },
             ...BASE_FIELDS,
         ],
@@ -668,10 +681,10 @@ export const TYPES = [
                 .trim()
                 .replace(/[.。]+$/, '');
             if (!item.ref || !body) return null;
-            // castAt = item / both：把角色外貌直接拼进这一格的 caption，
-            // 让这一格自带人物信息（desc 只管位置和姿势）
+            // castAt = item（当前）：把角色外貌直接拼进这一格的 caption；
+            // 页面级（默认）不拼进格子，由 buildSummary 统一进 summary 角色表
             const inline =
-                (item.castAt === 'item' || item.castAt === 'both') && resolveCharacter
+                item.castAt === 'item' && resolveCharacter
                     ? String(
                           resolveCharacter(item.ref, item.variant)?.look || '',
                       ).trim()
@@ -698,7 +711,8 @@ export const TYPES = [
             {
                 key: 'desc',
                 type: 'longtext',
-                label: '位置与说话人（in PANEL TWO, SPOKEN BY CHARACTER ONE - SHION）',
+                label: '位置与说话人',
+                placeholder: '例如：in PANEL TWO, SPOKEN BY CHARACTER ONE - SHION',
             },
             ...BASE_FIELDS,
         ],
@@ -720,7 +734,7 @@ export const TYPES = [
             {
                 key: 'label',
                 type: 'enum',
-                label: 'label',
+                label: '类型',
                 options: MOSS_LABELS,
                 default: 'object',
                 canvas: true,
@@ -728,7 +742,8 @@ export const TYPES = [
             {
                 key: 'text',
                 type: 'longtext',
-                label: 'text（label=text 时必填）',
+                label: '文字',
+                placeholder: '类型选 text 时必填',
             },
             ...BASE_FIELDS,
         ],
@@ -779,17 +794,17 @@ export function buildSummary({ page, items, resolveCharacter }) {
 
     if (page.scene) parts.push(page.scene);
 
-    // 角色表：本页角色由 page.cast 单独配置，外貌只在这里写一次（手写 summary 时不追加）
-    // 去重键带变种：同一个人同页用两个变种（18 岁 + 15 岁）时要占两行，名字也不同
-    // 老页面没有 cast 字段时从 character 框推导（兼容旧数据）
-    const castEntries = Array.isArray(page.cast)
-        ? page.cast
-        : (page.items || []).filter(
-              (item) =>
-                  item.type === 'character' &&
-                  item.ref &&
-                  item.castAt !== 'item',
-          );
+    // 角色表（summary）：两个独立来源合并后按 ref|variant 去重
+    //   1. page.cast（右栏「本页角色」）
+    //   2. castAt 是页面级（默认）的 character 框；当前格（item）不进来
+    // 手写 summaryCaption 时整段覆盖，下面这些都不追加。
+    const castEntries = [];
+    if (Array.isArray(page.cast)) castEntries.push(...page.cast);
+    for (const item of page.items || []) {
+        if (item?.type !== 'character' || !item.ref) continue;
+        if (item.castAt === 'item') continue;
+        castEntries.push({ ref: item.ref, variant: item.variant || '' });
+    }
     const cast = [];
     const seen = new Set();
     for (const entry of castEntries) {

@@ -225,10 +225,10 @@ PANEL TWO, the RIGHT panel of the middle row, to the RIGHT of PANEL THREE — cl
 | `ref` | 必填，项目 `characters[].id` |
 | `variant` | 选填，该项目角色的 `variants[].id`。选完角色再选变种，summary 里的外貌 = 基础 + 这个差分 |
 | `desc` | 必填，这一格的完整画面：`编号 + 名字 + 位置 + 姿势` |
-| `castAt` | `summary`（默认，不把外貌拼进这一格）/ `item` / `both`（把外貌拼进这一格的 caption）。**本页角色表由 `page.cast` 单独控制，和角色框无关** |
+| `castAt` | 角色提示词位置：`summary`（默认，页面级：外貌进整页 summary 角色表，多个按 `ref\|variant` 去重）/ `item`（当前：外貌拼进这一格的 caption）。**和 `page.cast`（本页角色）互相独立：本页角色也单独往 summary 加外貌，两者只做去重** |
 
 编译产物**就是 `desc` 原文**（补一个句号），再加收尾的画风约束。
-没有编号补全、没有位置推断、没有外貌注入——**除非**这一格把「外貌追加到这一格」选成了开启（旧值 `item` / `both`）：那时外貌会拼在 `desc` 后面。
+没有编号补全、没有位置推断、没有外貌注入——**除非**「角色提示词位置」选了「当前」（`item`）：那时外貌会拼在 `desc` 后面。
 
 ```jsonc
 { "type": "character", "id": "c1", "ref": "hikari", "variant": "15_nude", "bbox": [560, 900, 740, 1200],
@@ -241,11 +241,11 @@ PANEL TWO, the RIGHT panel of the middle row, to the RIGHT of PANEL THREE — cl
 //              40 years old, 1girl, mature female, …, a beige cardigan over a white blouse, a long skirt."
 ```
 
-- **外貌不写在格子里**，在页面 `cast` 里配好本页角色，summary 末尾的 `CHARACTERS IN THIS PAGE` 会自动带上（每个 `ref|variant` 占一行）
-- 同一个角色一页出现两次 → 放两个 character 项，各自写 `inside PANEL ONE only`；页面 `cast` 里配了不同变种时，角色表占两行、名字带变种标
+- **外貌不写在格子里**：summary 末尾的 `CHARACTERS IN THIS PAGE` 来自两个独立来源——页面 `cast`（右栏「本页角色」）和 `castAt` 为页面级的 character 框；合并后按 `ref|variant` 去重，每个占一行
+- 同一个角色一页出现两次 → 放两个 character 项，各自写 `inside PANEL ONE only`；配了不同变种时，角色表占两行、名字带变种标
 - 名字用罗马音；台词里叫名字用中文
 - 换装 / 裸体 / 长大或变小 → **建变种**，别新建角色
-- **一次性外貌**（只有这一个镜头特殊：受伤、湿发、临时造型）→ 把「外貌追加到这一格」选成开启，外貌会拼进这一格，`desc` 里只写姿势和这份特例（「badly bruised on one cheek」）。跟项目角色表完全无关的临时人物（路人、回忆里的人），拉 `native` + `label: "character"` 的框更省事
+- **一次性外貌**（只有这一个镜头特殊：受伤、湿发、临时造型）→ 把「角色提示词位置」选成「当前」，外貌会拼进这一格，`desc` 里只写姿势和这份特例（「badly bruised on one cheek」）。跟项目角色表完全无关的临时人物（路人、回忆里的人），拉 `native` + `label: "character"` 的框更省事
 
 ---
 
@@ -483,7 +483,7 @@ export const CAMERAS = [
 
 `compile` 拿到 `{ item, page, resolveCharacter }`：
 `resolveCharacter(ref, variant)` 返回**已经合并好基础 + 变种**的角色（`{ name, look, … }`，找不到返回 `null`），
-`character` 把外貌拼进格子时用得上它（「外貌追加到这一格」），`buildSummary` 用它拼 `page.cast` 角色表。
+`character` 把外貌拼进格子时用得上它（「角色提示词位置」选「当前」），`buildSummary` 用它拼 summary 角色表（本页角色 + 页面级 character 框）。
 同文件里的辅助函数只有 `textLayoutOf`（竖排/横排）和 `panelsOf`（数格数）。
 **编号、定位、九宫格一概不计算**——版式由作者写在 `desc` 里。
 

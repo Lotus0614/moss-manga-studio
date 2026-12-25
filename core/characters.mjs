@@ -120,17 +120,11 @@ export function normalizeCast(list) {
 }
 
 /**
- * 本页角色（源数据是 page.cast）。
- * 老页面没有 cast 字段时，按旧规则从 character 框里迁移出来；
- * 一旦页面有 cast（哪怕是空数组），就只认 cast，不再跟角色框绑定。
+ * 本页角色（只认 page.cast，由右栏「本页角色」维护）。
+ * 和 character 框互不绑定：角色框的外貌放哪由它自己的 castAt 决定。
  */
 export function castOfPage(page) {
-  if (Array.isArray(page?.cast)) return normalizeCast(page.cast);
-  return normalizeCast(
-    (page?.items || [])
-      .filter((item) => item?.type === 'character' && item.ref && item.castAt !== 'item')
-      .map((item) => ({ ref: item.ref, variant: item.variant || '' }))
-  );
+  return normalizeCast(page?.cast || []);
 }
 
 /** 本页用到的角色 id（去重，按出场顺序） */

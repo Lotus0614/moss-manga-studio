@@ -1,8 +1,9 @@
 // 全局设置弹窗：ComfyUI + 工作流 + **由占位符生成**的参数表单。
 // 代码不认识 steps/cfg/lora 这些名字——工作流里有什么占位符，就渲染什么输入框。
 
-import { html, api, apiPut, useState, useEffect, toast } from '../lib.mjs';
+import { html, Fragment, api, apiPut, useState, useEffect, toast } from '../lib.mjs';
 import { isSnaprefAutoParam } from '../../core/references.mjs';
+import { Button, Fold, FormField, Modal, PanelBox, ParamField, Select, paramLabel } from './ui.mjs';
 
 /** 这几个永远由代码填，不进表单 */
 const AUTO = ['prompt', 'width', 'height', 'seed', 'image'];
@@ -10,6 +11,12 @@ const AUTO = ['prompt', 'width', 'height', 'seed', 'image'];
 /** 修图工作流只认这三个占位符：参考图 + 指令 + 种子（种子写死会让连续修图发糊） */
 const EDIT_NEEDS = ['prompt', 'image', 'seed'];
 const SNAPREF_NEEDS = ['prompt', 'width', 'height', 'enable_snapref', 'reference_1'];
+
+function ParamChips({ params }) {
+  return html`<div class="row wrap">
+    ${params.map((p) => html`<span class="chip ghost" key=${p.name} title=${p.name}>${paramLabel(p.name)}</span>`)}
+  </div>`;
+}
 
 export default function SettingsModal({ open, config, onClose, onSaved }) {
   const [form, setForm] = useState(null);
@@ -109,6 +116,7 @@ export default function SettingsModal({ open, config, onClose, onSaved }) {
   const editable = allParams.filter((p) => !AUTO.includes(p.name) && !isSnaprefAutoParam(p.name));
   const autoParams = allParams.filter((p) => AUTO.includes(p.name) || isSnaprefAutoParam(p.name));
   const valueOf = (p) => (form.params && form.params[p.name] !== undefined ? form.params[p.name] : '');
+  const workflowOptions = workflows.map((w) => ({ value: w.name, label: `${w.name}${w.ok ? '' : ' · 缺占位符'}` }));
 
   async function testComfy() {
     setBusy('comfy');
@@ -158,171 +166,117 @@ export default function SettingsModal({ open, config, onClose, onSaved }) {
     }
   }
 
-  return html`<div class="modal-mask" onClick=${(e) => e.target === e.currentTarget && onClose?.()}>
-    <div class="modal wide">
-      <header>
-        设置
-        <div class="spacer" style="flex:1"></div>
-        <button class="btn sm ghost" onClick=${onClose}>关闭</button>
-      </header>
-      <div class="body">
-        <section class="panel-box">
-          <header>ComfyUI</header>
-          <div class="body">
-            <div class="row2">
-              <div class="field">
-                <label>服务地址</label>
-                <input class="input" value=${form.comfy.url} placeholder="http://127.0.0.1:8188" onInput=${(e) => patchComfy({ url: e.currentTarget.value })} />
-              </div>
-              <div class="field">
-                <label>单张超时（毫秒）</label>
-                <input class="input" type="number" value=${form.comfy.timeoutMs} onInput=${(e) => patchComfy({ timeoutMs: Number(e.currentTarget.value) || 180000 })} />
-              </div>
-            </div>
-            <div class="row">
-              <button class="btn" disabled=${busy === 'comfy'} onClick=${testComfy}>${busy === 'comfy' ? '测试中…' : '测试连接'}</button>
-              ${status ? html`<div class="status ${status.ok ? 'ok' : 'bad'}">${status.ok ? 'OK' : 'FAIL'} · ${status.message}</div>` : null}
-            </div>
-          </div>
-        </section>
-
-        <section class="panel-box">
-          <header>
-            生图工作流（MOSS）
-            ${form.workflow.name ? html`<span class="tag">${form.workflow.name}</span>` : html`<span class="tag" style="background:var(--danger);color:#fff">未设置</span>`}
-          </header>
-          <div class="body">
-            <div class="row">
-              <select
-                class="select grow"
-                value=${form.workflow.name || ''}
-                onChange=${(e) => setForm({ ...form, workflow: { ...form.workflow, name: e.currentTarget.value } })}
-              >
-                <option value="">（未选择）</option>
-                ${workflows.map((w) => html`<option value=${w.name}>${w.name}${w.ok ? '' : '（缺占位符）'}</option>`)}
-              </select>
-            </div>
-            ${wf.missing?.length ? html`<div class="status bad">缺占位符：${wf.missing.map((m) => `{{${m}}}`).join('、')}</div>` : null}
-            <div class="row wrap">
-              ${(wf.params || []).map((p) => html`<span class="chip ghost">{{${p.name}}}</span>`)}
-              ${(wf.params || []).length ? null : html`<span class="hint">还没有占位符。</span>`}
-            </div>
-            <details>
-              <summary class="hint" style="cursor:pointer">查看 / 替换工作流 JSON（一般由 Agent 改）</summary>
-              <textarea
-                class="textarea"
-                style="min-height:140px;margin-top:8px;font-family:var(--mono);font-size:11px"
-                value=${wf.raw}
-                placeholder="粘贴 ComfyUI「导出 (API)」的 JSON；要暴露的参数写成 {{名字:默认值}}"
-                onInput=${(e) => setWf({ ...wf, raw: e.currentTarget.value })}
-              ></textarea>
-              <div class="row">
-                <div class="spacer"></div>
-                <button class="btn" disabled=${busy === 'wf'} onClick=${saveWorkflow}>${busy === 'wf' ? '保存中…' : '保存工作流'}</button>
-              </div>
-            </details>
-          </div>
-        </section>
-
-        <section class="panel-box">
-          <header>
-            人物参考工作流（SnapRef，可选，推荐）
-            ${form.snapref?.name ? html`<span class="tag">${form.snapref.name}</span>` : html`<span class="tag">未配置</span>`}
-          </header>
-          <div class="body">
-            <div class="row">
-              <select
-                class="select grow"
-                value=${form.snapref?.name || ''}
-                onChange=${(e) => setForm({ ...form, snapref: { ...(form.snapref || {}), name: e.currentTarget.value } })}
-              >
-                <option value="">（不使用人物参考）</option>
-                ${workflows.map((w) => html`<option value=${w.name}>${w.name}${w.ok ? '' : '（缺占位符）'}</option>`)}
-              </select>
-            </div>
-            ${wfSnapref.missing?.length
-              ? html`<div class="status bad">缺占位符：${wfSnapref.missing.join('、')}</div>`
-              : null}
-            <div class="row wrap">
-              ${(wfSnapref.params || []).map((p) => html`<span class="chip ghost">{{${p.name}}}</span>`)}
-            </div>
-            <div class="hint">
-              单独一份 SnapRef 生图工作流，不跟普通工作流合并。页面有角色参考图时自动切过去；没参考图时仍用普通工作流。
-              需要 ComfyUI 有 SnapRefMoss 节点和 snapref_moss_v4 适配器：
-              <a href="https://hf-mirror.com/0ppxnhximxr/SnapRef-Moss-v4" target="_blank" rel="noreferrer">SnapRef-Moss-v4 安装说明</a>。
-            </div>
-          </div>
-        </section>
-
-        <section class="panel-box">
-          <header>
-            修图工作流（图片编辑）
-            ${form.edit?.name ? html`<span class="tag">${form.edit.name}</span>` : html`<span class="tag">不用修图</span>`}
-          </header>
-          <div class="body">
-            <div class="row">
-              <select
-                class="select grow"
-                value=${form.edit?.name || ''}
-                onChange=${(e) => setForm({ ...form, edit: { ...(form.edit || {}), name: e.currentTarget.value } })}
-              >
-                <option value="">（不用修图）</option>
-                ${workflows.map((w) => html`<option value=${w.name}>${w.name}</option>`)}
-              </select>
-            </div>
-            ${wfEdit.missing?.length
-              ? html`<div class="status bad">
-                  缺占位符：${wfEdit.missing.map((m) => `{{${m}}}`).join('、')}。编辑工作流要替换三处：LoadImage 的 image 写成
-                  {{image}}，提示词节点写成 {{prompt}}，KSampler 的 seed 写成 {{seed}}（种子写死会让连续修图发糊）。
-                </div>`
-              : null}
-            <div class="row wrap">
-              ${(wfEdit.params || []).map((p) => html`<span class="chip ghost">{{${p.name}}}</span>`)}
-            </div>
-            <div class="hint">修图拿这一页当前那一版当参考图，结果存成新版本；尺寸、步数、模型全部按工作流本身。</div>
-          </div>
-        </section>
-
-        <section class="panel-box">
-          <header>工作流参数</header>
-          <div class="body">
-            ${editable.length
-              ? html`<div class="param-grid">
-                  ${editable.map(
-                    (p) => html`<div class="field" key=${p.name}>
-                      <label>${p.name} <span class="mono">{{${p.name}}}</span></label>
-                      <input
-                        class="input"
-                        type=${p.type === 'number' ? 'number' : 'text'}
-                        value=${valueOf(p)}
-                        placeholder=${p.hasDefault ? `默认：${p.defaultValue}` : '没有默认值，必填'}
-                        onInput=${(e) => {
-                          const raw = e.currentTarget.value;
-                          if (raw === '') return setParam(p.name, undefined);
-                          if (p.type === 'number') return setParam(p.name, Number(raw));
-                          if (p.type === 'boolean') return setParam(p.name, raw === 'true');
-                          return setParam(p.name, raw);
-                        }}
-                      />
-                    </div>`
-                  )}
-                </div>`
-              : html`<span class="hint">${form.workflow.name ? '这个工作流没有需要填的参数。' : '先选工作流。'}</span>`}
-            ${autoParams.length
-              ? html`<div class="row wrap">
-                  <span class="hint">代码自动填：</span>
-                  ${autoParams.map((p) => html`<span class="chip ghost">{{${p.name}}}</span>`)}
-                </div>`
-              : null}
-          </div>
-        </section>
-
-        <div class="hint mono">存档：${config?.archive || ''}</div>
+  return html`<${Modal}
+    open=${open}
+    title="设置"
+    onClose=${onClose}
+    width="wide"
+    closeDisabled=${busy === 'save'}
+    footer=${html`<${Fragment}>
+      <span class="modal-foot-note" title=${config?.archive || ''}>存档：${config?.archive || ''}</span>
+      <div class="spacer"></div>
+      <${Button} variant="ghost" disabled=${busy === 'save'} onClick=${onClose}>取消</${Button}>
+      <${Button} variant="primary" disabled=${busy === 'save'} onClick=${save}>${busy === 'save' ? '保存中…' : '保存'}</${Button}>
+    </${Fragment}>`}
+  >
+    <${PanelBox} title="ComfyUI 连接">
+      <div class="row2">
+        <${FormField} label="服务地址">
+          <input class="input" value=${form.comfy.url} placeholder="http://127.0.0.1:8188" onInput=${(e) => patchComfy({ url: e.currentTarget.value })} />
+        </${FormField}>
+        <${FormField} label="单张超时 · 毫秒">
+          <input class="input" type="number" value=${form.comfy.timeoutMs} onInput=${(e) => patchComfy({ timeoutMs: Number(e.currentTarget.value) || 180000 })} />
+        </${FormField}>
       </div>
-      <footer>
-        <button class="btn ghost" onClick=${onClose}>取消</button>
-        <button class="btn inv" disabled=${busy === 'save'} onClick=${save}>${busy === 'save' ? '保存中…' : '保存'}</button>
-      </footer>
-    </div>
-  </div>`;
+      <div class="row">
+        <${Button} icon="refresh" disabled=${busy === 'comfy'} onClick=${testComfy}>${busy === 'comfy' ? '测试中…' : '测试连接'}</${Button}>
+        ${status ? html`<div class="status ${status.ok ? 'ok' : 'bad'}">${status.ok ? '连接正常' : `连不上：${status.message}`}</div>` : null}
+      </div>
+    </${PanelBox}>
+
+    <${PanelBox} title="生图工作流" tag=${form.workflow.name || '未设置'} tagKind=${form.workflow.name ? '' : 'bad'}>
+      <${Select}
+        value=${form.workflow.name || ''}
+        options=${[{ value: '', label: '未选择' }, ...workflowOptions]}
+        onChange=${(v) => setForm({ ...form, workflow: { ...form.workflow, name: v || '' } })}
+      />
+      ${wf.missing?.length ? html`<div class="status bad">缺少占位符：${wf.missing.join('、')}</div>` : null}
+      ${(wf.params || []).length
+        ? html`<${Fold} summary=${`查看 ${wf.params.length} 个占位符`}>
+            <${ParamChips} params=${wf.params} />
+          </${Fold}>`
+        : html`<span class="hint">还没有占位符。</span>`}
+      <${Fold} class="json-edit" summary="查看 / 替换工作流 JSON">
+        <span class="hint">一般由 Agent 修改；要暴露的参数写成 {{名字:默认值}}。</span>
+        <textarea
+          class="textarea workflow-json"
+          value=${wf.raw}
+          placeholder="粘贴 ComfyUI「导出 (API)」的 JSON"
+          onInput=${(e) => setWf({ ...wf, raw: e.currentTarget.value })}
+        ></textarea>
+        <div class="row">
+          <div class="spacer"></div>
+          <${Button} size="sm" icon="check" disabled=${busy === 'wf'} onClick=${saveWorkflow}>${busy === 'wf' ? '保存中…' : '保存工作流'}</${Button}>
+        </div>
+      </${Fold}>
+    </${PanelBox}>
+
+    <${PanelBox} title="人物参考工作流" tag=${form.snapref?.name || '未配置'}>
+      <${Select}
+        value=${form.snapref?.name || ''}
+        options=${[{ value: '', label: '不使用人物参考' }, ...workflowOptions]}
+        onChange=${(v) => setForm({ ...form, snapref: { ...(form.snapref || {}), name: v || '' } })}
+      />
+      ${wfSnapref.missing?.length
+        ? html`<div class="status bad">缺少占位符：${wfSnapref.missing.join('、')}</div>`
+        : null}
+      ${(wfSnapref.params || []).length
+        ? html`<${Fold} summary=${`查看 ${wfSnapref.params.length} 个占位符`}>
+            <${ParamChips} params=${wfSnapref.params} />
+          </${Fold}>`
+        : null}
+      <span class="hint">
+        有角色参考图的页面会自动切到这份工作流；需要 SnapRefMoss 节点和 snapref_moss_v4 适配器。
+        <a href="https://hf-mirror.com/0ppxnhximxr/SnapRef-Moss-v4" target="_blank" rel="noreferrer">安装说明</a>
+      </span>
+    </${PanelBox}>
+
+    <${PanelBox} title="修图工作流" tag=${form.edit?.name || '未启用'}>
+      <${Select}
+        value=${form.edit?.name || ''}
+        options=${[{ value: '', label: '不用修图' }, ...workflows.map((w) => ({ value: w.name, label: w.name }))]}
+        onChange=${(v) => setForm({ ...form, edit: { ...(form.edit || {}), name: v || '' } })}
+      />
+      ${wfEdit.missing?.length
+        ? html`<div class="status bad">
+            缺少占位符：${wfEdit.missing.join('、')}。需要 LoadImage 的 image、提示词节点的 prompt、KSampler 的 seed。
+          </div>`
+        : null}
+      ${(wfEdit.params || []).length
+        ? html`<${Fold} summary=${`查看 ${wfEdit.params.length} 个占位符`}>
+            <${ParamChips} params=${wfEdit.params} />
+          </${Fold}>`
+        : null}
+      <span class="hint">修图拿当前版本当参考图，结果存成新版本；尺寸、步数、模型按工作流本身。</span>
+    </${PanelBox}>
+
+    <${PanelBox} title="工作流参数">
+      ${editable.length
+        ? html`<div class="param-grid">
+            ${editable.map((p) => html`<${ParamField}
+              key=${p.name}
+              param=${p}
+              value=${valueOf(p)}
+              onChange=${(v) => setParam(p.name, v)}
+            />`)}
+          </div>`
+        : html`<span class="hint">${form.workflow.name ? '这个工作流没有需要填的参数。' : '先选工作流。'}</span>`}
+      ${autoParams.length
+        ? html`<${Fold} class="auto-fold" summary=${`已自动填充 ${autoParams.length} 项`}>
+            <span class="hint">由代码在出图时自动填入，不需要手填。</span>
+            <${ParamChips} params=${autoParams} />
+          </${Fold}>`
+        : null}
+    </${PanelBox}>
+  </${Modal}>`;
 }
