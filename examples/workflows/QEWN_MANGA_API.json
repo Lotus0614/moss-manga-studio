@@ -1,0 +1,173 @@
+{
+  "470": {
+    "inputs": {
+      "image": "{{image}}"
+    },
+    "class_type": "LoadImage",
+    "_meta": {
+      "title": "加载图像",
+      "cnr_id": "comfy-core",
+      "ver": "0.36.0"
+    }
+  },
+  "484": {
+    "inputs": {
+      "unet_name": "ali\\qwen_image_2.1_turbo_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "UNet加载器",
+      "cnr_id": "comfy-core",
+      "ver": "0.36.0"
+    }
+  },
+  "485": {
+    "inputs": {
+      "clip_name": "qwen3vl_8b_int8_convrot.safetensors",
+      "type": "qwen_image",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "加载CLIP",
+      "cnr_id": "comfy-core",
+      "ver": "0.36.0"
+    }
+  },
+  "486": {
+    "inputs": {
+      "vae_name": "qwen_image_2.1_vae_bf16.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "加载VAE",
+      "cnr_id": "comfy-core",
+      "ver": "0.36.0"
+    }
+  },
+  "489": {
+    "inputs": {
+      "seed": "{{seed}}",
+      "steps": 8,
+      "cfg": 1,
+      "sampler_name": "euler",
+      "scheduler": "simple",
+      "denoise": 1,
+      "model": [
+        "491",
+        0
+      ],
+      "positive": [
+        "492",
+        0
+      ],
+      "negative": [
+        "492",
+        1
+      ],
+      "latent_image": [
+        "511",
+        0
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "K采样器",
+      "cnr_id": "comfy-core",
+      "ver": "0.36.0"
+    }
+  },
+  "491": {
+    "inputs": {
+      "device": "auto",
+      "dtype": "default",
+      "model": [
+        "484",
+        0
+      ]
+    },
+    "class_type": "QwenImage21Cache",
+    "_meta": {
+      "title": "Qwen Image 2.1 缓存",
+      "cnr_id": "comfy-core",
+      "ver": "0.36.0"
+    }
+  },
+  "492": {
+    "inputs": {
+      "prompt": "{{prompt}}",
+      "negative_prompt": "",
+      "resolution": 1024,
+      "clip": [
+        "485",
+        0
+      ],
+      "images.image_1": [
+        "470",
+        0
+      ],
+      "vae": [
+        "486",
+        0
+      ]
+    },
+    "class_type": "TextEncodeQwenImage21",
+    "_meta": {
+      "title": "文本编码 Qwen Image 2.1",
+      "cnr_id": "comfy-core",
+      "ver": "0.36.0"
+    }
+  },
+  "511": {
+    "inputs": {
+      "pixels": [
+        "470",
+        0
+      ],
+      "vae": [
+        "486",
+        0
+      ]
+    },
+    "class_type": "VAEEncode",
+    "_meta": {
+      "title": "VAE编码",
+      "cnr_id": "comfy-core",
+      "ver": "0.42.1"
+    }
+  },
+  "512": {
+    "inputs": {
+      "samples": [
+        "489",
+        0
+      ],
+      "vae": [
+        "486",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE解码",
+      "cnr_id": "comfy-core",
+      "ver": "0.42.1"
+    }
+  },
+  "519": {
+    "inputs": {
+      "filename_prefix": "manga/edit",
+      "images": [
+        "512",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "保存图像",
+      "cnr_id": "comfy-core",
+      "ver": "0.48.0"
+    }
+  }
+}

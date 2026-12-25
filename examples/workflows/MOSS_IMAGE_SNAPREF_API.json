@@ -1,0 +1,309 @@
+{
+  "4": {
+    "inputs": {
+      "text": [
+        "176",
+        0
+      ],
+      "clip": [
+        "171",
+        1
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "moss-image Positive",
+      "cnr_id": "comfy-core",
+      "ver": "0.37.0"
+    }
+  },
+  "5": {
+    "inputs": {
+      "text": "<|texture_and_style_neg|>photorealistic, real human, 3d render, cgi, photograph, realistic background, highly detailed background, rendered architecture, photographic depth of field, bokeh, naturalistic room detail, monochrome, greyscale, screentones, lineart only, rough sketch, uncolored patches, camera flash, microscopic pores, vector art, plastic skin, thick black outlines, film grain, , gibberish text, misspelled text, english text<|/texture_and_style_neg|>\n<|universal_anatomy_neg|>blurry, lowres, censored, mosaic censoring, bar censor, ugly face, distorted face, worst quality, bad anatomy, fused bodies, fused legs, extra limbs, extra arms, extra legs, extra hands, three hands, extra fingers, mutated hands, fused fingers, six fingers, floating hand, watermark, signature<|/universal_anatomy_neg|>",
+      "clip": [
+        "171",
+        1
+      ]
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "moss-image Negative",
+      "cnr_id": "comfy-core",
+      "ver": "0.37.0"
+    }
+  },
+  "6": {
+    "inputs": {
+      "width": "{{width}}",
+      "height": "{{height}}",
+      "batch_size": 1
+    },
+    "class_type": "EmptyFlux2LatentImage",
+    "_meta": {
+      "title": "空Latent图像（Flux2）",
+      "cnr_id": "comfy-core",
+      "ver": "0.37.0"
+    }
+  },
+  "16": {
+    "inputs": {
+      "seed": "{{seed}}",
+      "steps": 12,
+      "cfg": 2,
+      "sampler_name": "euler",
+      "scheduler": "sgm_uniform",
+      "denoise": 1,
+      "model": [
+        "181",
+        0
+      ],
+      "positive": [
+        "4",
+        0
+      ],
+      "negative": [
+        "5",
+        0
+      ],
+      "latent_image": [
+        "6",
+        0
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "K采样器",
+      "cnr_id": "comfy-core",
+      "ver": "0.37.0"
+    }
+  },
+  "17": {
+    "inputs": {
+      "samples": [
+        "16",
+        0
+      ],
+      "vae": [
+        "34",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "VAE解码",
+      "cnr_id": "comfy-core",
+      "ver": "0.37.0"
+    }
+  },
+  "34": {
+    "inputs": {
+      "vae_name": "flux2-vae.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "加载VAE",
+      "cnr_id": "comfy-core",
+      "ver": "0.37.0"
+    }
+  },
+  "36": {
+    "inputs": {
+      "lora_name": "moss\\lora_latest.safetensors",
+      "strength_model": 1,
+      "strength_clip": 1,
+      "model": [
+        "163",
+        0
+      ],
+      "clip": [
+        "164",
+        0
+      ]
+    },
+    "class_type": "LoraLoader",
+    "_meta": {
+      "title": "加载LoRA",
+      "cnr_id": "comfy-core",
+      "ver": "0.37.0"
+    }
+  },
+  "163": {
+    "inputs": {
+      "unet_name": "MOSS\\moss_image_sft_int8_convrot.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "UNet加载器",
+      "cnr_id": "comfy-core",
+      "ver": "0.42.1"
+    }
+  },
+  "164": {
+    "inputs": {
+      "clip_name": "qwen3.5_9b_int8_convrot.safetensors",
+      "type": "moss_image",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "加载CLIP",
+      "cnr_id": "comfy-core",
+      "ver": "0.42.1"
+    }
+  },
+  "171": {
+    "inputs": {
+      "model": [
+        "36",
+        0
+      ],
+      "lora_syntax": [
+        "178",
+        0
+      ],
+      "clip": [
+        "36",
+        1
+      ]
+    },
+    "class_type": "LoRA Text Loader (LoraManager)",
+    "_meta": {
+      "title": "LoRA Text Loader (LoraManager)",
+      "cnr_id": "comfyui-lora-manager",
+      "ver": "3c83e78d9f3b5966d5b315996082f81c7d7a842c"
+    }
+  },
+  "175": {
+    "inputs": {
+      "filename_prefix": "manga/t2i_snapRef",
+      "images": [
+        "17",
+        0
+      ]
+    },
+    "class_type": "SaveImage",
+    "_meta": {
+      "title": "保存图像",
+      "cnr_id": "comfy-core",
+      "ver": "0.48.0"
+    }
+  },
+  "176": {
+    "inputs": {
+      "string_a": [
+        "177",
+        0
+      ],
+      "string_b": [
+        "171",
+        2
+      ],
+      "delimiter": ","
+    },
+    "class_type": "StringConcatenate",
+    "_meta": {
+      "title": "连接",
+      "cnr_id": "comfy-core",
+      "ver": "0.48.0"
+    }
+  },
+  "177": {
+    "inputs": {
+      "value": "{{prompt}}"
+    },
+    "class_type": "PrimitiveStringMultiline",
+    "_meta": {
+      "title": "字符串（多行）",
+      "cnr_id": "comfy-core",
+      "ver": "0.48.0"
+    }
+  },
+  "178": {
+    "inputs": {
+      "value": "{{lora_data:}}"
+    },
+    "class_type": "PrimitiveStringMultiline",
+    "_meta": {
+      "title": "字符串（多行）",
+      "cnr_id": "comfy-core",
+      "ver": "0.48.0"
+    }
+  },
+  "179": {
+    "inputs": {
+      "adapter": "snapref_moss_v4.safetensors",
+      "reference_1": "{{reference_1:none}}",
+      "strength": "{{strength:1}}",
+      "fidelity": "{{fidelity:0.85}}",
+      "weight_1": "{{weight_1:1}}",
+      "reference_2": "{{reference_2:none}}",
+      "weight_2": "{{weight_2:1}}",
+      "reference_3": "{{reference_3:none}}",
+      "weight_3": "{{weight_3:1}}",
+      "reference_4": "{{reference_4:none}}",
+      "weight_4": "{{weight_4:1}}",
+      "mode": "{{mode:Character}}",
+      "style_share": "{{style_share:-1}}",
+      "mix_roles": "{{mix_roles:char,style,style,style,style,style,style,style}}",
+      "reference_5": "{{reference_5:none}}",
+      "weight_5": "{{weight_5:1}}",
+      "reference_6": "{{reference_6:none}}",
+      "weight_6": "{{weight_6:1}}",
+      "reference_7": "{{reference_7:none}}",
+      "weight_7": "{{weight_7:1}}",
+      "reference_8": "{{reference_8:none}}",
+      "weight_8": "{{weight_8:1}}",
+      "multi_character": "{{multi_character:false}}",
+      "character_strength": "{{character_strength:1}}",
+      "style_strength": "{{style_strength:1}}",
+      "model": [
+        "171",
+        0
+      ],
+      "vae": [
+        "34",
+        0
+      ]
+    },
+    "class_type": "SnapRefMoss",
+    "_meta": {
+      "title": "SnapRef Moss"
+    }
+  },
+  "180": {
+    "inputs": {
+      "double_layers": "",
+      "single_layers": "22",
+      "start_percent": 0,
+      "end_percent": 1,
+      "model": [
+        "179",
+        0
+      ]
+    },
+    "class_type": "SkipLayerGuidanceDiTSimple",
+    "_meta": {
+      "title": "跳过层引导（DiT简化）",
+      "cnr_id": "comfy-core",
+      "ver": "0.48.0"
+    }
+  },
+  "181": {
+    "inputs": {
+      "switch": "{{enable_snapref:false}}",
+      "on_false": [
+        "171",
+        0
+      ],
+      "on_true": [
+        "180",
+        0
+      ]
+    },
+    "class_type": "ComfySwitchNode",
+    "_meta": {
+      "title": "SnapRef ??"
+    }
+  }
+}

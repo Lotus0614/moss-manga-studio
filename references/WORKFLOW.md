@@ -64,10 +64,10 @@ SnapRef 是**单独一份生图工作流**，不跟普通工作流合并：
 | 人物参考生图（带参考图时自动选它） | `snapref.name` | `snapref.json` |
 
 ComfyUI 需要 `SnapRefMoss` 节点（`custom_nodes.snapref_moss`）和适配器 `models/snapref_moss/snapref_moss_v4.safetensors`；
-安装说明：https://hf-mirror.com/0ppxnhximxr/SnapRef-Moss-v4 。项目自带示例 `examples/workflows/snapref-moss.api.json`：
+安装说明：https://hf-mirror.com/0ppxnhximxr/SnapRef-Moss-v4 。项目自带整理好的内置模板 `examples/workflows/MOSS_IMAGE_SNAPREF_API.json`，依赖安装和导入见 `references/INSTALL-BUILTIN.md`：
 
 ```bash
-manga workflow save examples/workflows/snapref-moss.api.json --name snapref.json --as snapref
+manga workflow save examples/workflows/MOSS_IMAGE_SNAPREF_API.json --name snapref.json --as snapref
 manga workflow check --snapref        # 等价于 --name snapref.json
 manga doctor                          # 查文件 / 占位符 / SnapRefMoss 节点 / adapter
 ```

@@ -180,7 +180,7 @@ await test('自动占位符识别', () => {
 });
 
 await test('checkWorkflow 认出示例 SnapRef 工作流', async () => {
-  const raw = await readFile('examples/workflows/snapref-moss.api.json', 'utf8');
+  const raw = await readFile('examples/workflows/MOSS_IMAGE_SNAPREF_API.json', 'utf8');
   const meta = checkWorkflow(raw);
   assert.equal(meta.ok, true, meta.missing.join(','));
   assert.equal(meta.snapref, true);
@@ -201,7 +201,7 @@ await writeFile(join(configDir, 'workflows', 'normal.json'), normalRaw, { encodi
   await mkdir(join(configDir, 'workflows'), { recursive: true });
   await writeFile(join(configDir, 'workflows', 'normal.json'), normalRaw, 'utf8');
 });
-await saveWorkflow(configDir, 'examples/workflows/snapref-moss.api.json', 'snapref.json');
+await saveWorkflow(configDir, 'examples/workflows/MOSS_IMAGE_SNAPREF_API.json', 'snapref.json');
 
 const mkPage = (items) => ({
   id: 'p01',
@@ -226,8 +226,8 @@ await test('prepareRender：有参考图自动切 SnapRef 工作流并填占位�
   assert.equal(prepared.workflow, 'snapref.json');
   assert.equal(prepared.snapref.enabled, true);
   assert.equal(prepared.values.enable_snapref, true);
-  assert.equal(prepared.graph['170'].inputs.reference_1, 'moss_ref/variant.png');
-  assert.equal(prepared.graph['174'].inputs.switch, true);
+  assert.equal(prepared.graph['179'].inputs.reference_1, 'moss_ref/variant.png');
+  assert.equal(prepared.graph['181'].inputs.switch, true);
   assert.deepEqual(prepared.uploads.map((u) => u.file), ['variant.png']);
 });
 

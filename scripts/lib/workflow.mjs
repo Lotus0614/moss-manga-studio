@@ -1,7 +1,7 @@
 // 工作流文件管理：读写、校验、参数清单。
 //
 // 参数完全由占位符决定，这里不认识任何具体名字。
-// 工作流放在 <配置根>/workflows/，跟存档无关；没有内置模板、没有回退。
+// 工作流放在 <配置根>/workflows/，跟存档无关；内置模板在 examples/workflows/，安装时导入。
 
 import { readFile, readdir, mkdir, writeFile, access } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
