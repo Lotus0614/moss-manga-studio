@@ -1309,7 +1309,11 @@ async function pidsOnPort(port) {
     if (process.platform === 'win32') {
       const { execSync } = await import('node:child_process');
       const text = execSync(`netstat -ano | findstr :${port}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-      return [...new Set(text.split('\n').map((l) => l.trim().split(/\s+/).pop()).filter((v) => /^\d+$/.test(v)))].map(Number);
+      // TIME_WAIT 行的 PID 是 0；process.kill(0) 會殺死 CLI 自己的 process group，
+      // 必须滤掉 0 与自身 PID，否则 stop 时好时坏（netstat 行序不定）。
+      return [...new Set(text.split('\n').map((l) => l.trim().split(/\s+/).pop()).filter((v) => /^\d+$/.test(v)))]
+        .map(Number)
+        .filter((p) => p > 0 && p !== process.pid);
     }
     const { execSync } = await import('node:child_process');
     const text = execSync(`lsof -ti :${port}`, { encoding: 'utf8' });
