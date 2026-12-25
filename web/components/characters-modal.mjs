@@ -2,7 +2,7 @@
 // 独立入口，和「项目设置」分开；页面上的角色框只存 ref + variant，外貌从这里取。
 // id 一律自动生成，不给手填——它只是存档里的键，用户看的是名字和备注。
 
-import { html, Fragment, api, apiPost, apiPut, useState, useEffect, toast } from '../lib.mjs';
+import { html, Fragment, cls, api, apiPost, apiPut, useState, useEffect, toast } from '../lib.mjs';
 import { Button, Icon, IconButton, Modal } from './ui.mjs';
 
 function nextId(list, prefix) {
@@ -23,6 +23,8 @@ const mapProject = (project) =>
     ...char,
     variants: (char.variants || []).map((variant) => ({ ...variant })),
   }));
+
+const charKey = (char, index) => char?.id || `idx-${index}`;
 
 function buildPayload(rows) {
   const cleaned = [];
@@ -84,12 +86,15 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [working, setWorking] = useState('');
   const [zoom, setZoom] = useState('');
+  // 每个角色卡当前看的是「基础」还是某个变种；key = char.id
+  const [activeTab, setActiveTab] = useState({});
 
   useEffect(() => {
     if (!open || !slug) return;
     setList(null);
     setWorking('');
     setZoom('');
+    setActiveTab({});
     api(`/api/projects/${slug}`)
       .then((project) => setList(mapProject(project)))
       .catch((err) => toast(err.message, 'bad'));
@@ -124,27 +129,38 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
     setList((prev) => [...prev, { id: nextId(prev, 'char'), name: '', look: '', variants: [] }]);
   const remove = (index) => setList((prev) => prev.filter((_, i) => i !== index));
 
-  const addVariant = (index) =>
+  const addVariant = (index) => {
+    const char = rows[index];
+    if (!char) return;
+    const variants = char.variants || [];
+    const id = nextId(variants, 'v');
     setList((prev) =>
-      prev.map((char, i) =>
+      prev.map((c, i) =>
         i === index
-          ? {
-              ...char,
-              variants: [
-                ...(char.variants || []),
-                { id: nextId(char.variants || [], 'v'), name: '', look: '', note: '' },
-              ],
-            }
-          : char,
+          ? { ...c, variants: [...(c.variants || []), { id, name: '', look: '', note: '' }] }
+          : c,
       ),
     );
+    setActiveTab((tabs) => ({ ...tabs, [charKey(char, index)]: id }));
+  };
 
-  const removeVariant = (index, vIndex) =>
+  const removeVariant = (index, vIndex) => {
+    const char = rows[index];
+    const variant = char?.variants?.[vIndex];
     setList((prev) =>
-      prev.map((char, i) =>
-        i === index ? { ...char, variants: char.variants.filter((_, j) => j !== vIndex) } : char,
+      prev.map((c, i) =>
+        i === index ? { ...c, variants: (c.variants || []).filter((_, j) => j !== vIndex) } : c,
       ),
     );
+    if (!char || !variant) return;
+    const key = charKey(char, index);
+    setActiveTab((tabs) => {
+      if (tabs[key] !== variant.id) return tabs;
+      const next = { ...tabs };
+      delete next[key];
+      return next;
+    });
+  };
 
   async function persist(sourceRows, { close = false, message = '' } = {}) {
     setBusy(true);
@@ -262,11 +278,50 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
     }
   }
 
+  /** 参考图列：缩略图在上，生成按钮通栏，上传/清除在下面一行 */
+  function renderRefCol(index, vIndex, owner) {
+    const isBase = vIndex === null || vIndex === undefined;
+    const char = rows[index];
+    const key = `${cleanId(char?.id)}:${isBase ? 'base' : cleanId(owner.id)}`;
+    const ref = owner?.ref;
+    return html`<div class="cast-ref-col">
+      <span class="cast-label">${isBase ? '基础参考图' : '变种参考图'}</span>
+      <div class="ref-area">
+        ${refThumb(slug, ref, setZoom)}
+        <div class="ref-actions">
+          <${Button}
+            class="ref-gen"
+            size="sm"
+            icon="refresh"
+            disabled=${Boolean(working) || busy}
+            onClick=${() => generateRef(index, vIndex)}
+          >
+            ${working === key ? '生成中…' : ref ? '重新生成' : '生成参考图'}
+          </${Button}>
+          <div class="ref-icon-row">
+            <label class="icon-btn sm" title="上传参考图" aria-label="上传参考图" style="cursor:pointer">
+              <${Icon} name="upload" size=${14} />
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                style="display:none"
+                onChange=${(e) => uploadRef(index, vIndex, e)}
+              />
+            </label>
+            ${ref
+              ? html`<${IconButton} icon="trash" label="清除参考图" variant="danger" size="sm" disabled=${Boolean(working)} onClick=${() => clearRef(index, vIndex)} />`
+              : null}
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+
   return html`<${Modal}
     open=${open}
     title="角色表"
     onClose=${onClose}
-    width="wide"
+    class="characters-modal"
     closeDisabled=${busy || Boolean(working) || Boolean(zoom)}
     footer=${html`<${Fragment}>
       <${Button} variant="ghost" disabled=${busy} onClick=${onClose}>取消</${Button}>
@@ -276,157 +331,117 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
     </${Fragment}>`}
   >
     ${list === null
-          ? html`<div class="hint">读取中…</div>`
-          : rows.length
-            ? html`<div class="cast-list">
-                ${rows.map(
-                  (char, i) => html`<section class="cast-card" key=${char.id + i}>
-                    <header class="cast-head">
-                      <span class="cast-id">${char.id}</span>
-                      <input
-                        class="input"
-                        style="flex:1;min-width:0"
-                        placeholder="CHARACTER ONE - SHION"
-                        value=${char.name}
-                        onInput=${(e) => patch(i, { name: e.currentTarget.value })}
-                      />
-                      <input
-                        class="input"
-                        style="max-width:190px"
-                        placeholder="备注（中文，只给自己看）"
-                        value=${char.note || ''}
-                        onInput=${(e) => patch(i, { note: e.currentTarget.value })}
-                      />
-                      <${IconButton} icon="trash" label="删除角色" variant="danger" size="sm" onClick=${() => remove(i)} />
-                    </header>
+      ? html`<div class="hint">读取中…</div>`
+      : rows.length
+        ? html`<div class="cast-list">
+            ${rows.map((char, i) => {
+              const variants = char.variants || [];
+              const key = charKey(char, i);
+              const wanted = activeTab[key] || 'base';
+              const activeVariantIndex = variants.findIndex((v) => v.id === wanted);
+              const tab = activeVariantIndex >= 0 ? wanted : 'base';
+              const variant = activeVariantIndex >= 0 ? variants[activeVariantIndex] : null;
+              return html`<section class="cast-card" key=${char.id + i}>
+                <header class="cast-head">
+                  <span class="cast-id">${char.id}</span>
+                  <input
+                    class="input cast-name"
+                    placeholder="CHARACTER ONE - SHION"
+                    value=${char.name}
+                    onInput=${(e) => patch(i, { name: e.currentTarget.value })}
+                  />
+                  <input
+                    class="input cast-note"
+                    placeholder="备注"
+                    title="备注：只给自己看"
+                    value=${char.note || ''}
+                    onInput=${(e) => patch(i, { note: e.currentTarget.value })}
+                  />
+                  <${IconButton} icon="trash" label="删除角色" variant="danger" size="sm" onClick=${() => remove(i)} />
+                </header>
 
-                    <div class="cast-body">
-                      <div class="cast-block base">
+                <div class="cast-tabs">
+                  <button
+                    type="button"
+                    class=${cls('cast-tab', tab === 'base' && 'on')}
+                    onClick=${() => setActiveTab((tabs) => ({ ...tabs, [key]: 'base' }))}
+                  >基础</button>
+                  ${variants.map(
+                    (item, j) => html`<button
+                      type="button"
+                      class=${cls('cast-tab', tab === item.id && 'on')}
+                      key=${item.id + j}
+                      title=${item.name || item.id}
+                      onClick=${() => setActiveTab((tabs) => ({ ...tabs, [key]: item.id }))}
+                    >${item.name || item.id}</button>`
+                  )}
+                  <${Button} size="sm" variant="ghost" icon="plus" onClick=${() => addVariant(i)}>变种</${Button}>
+                </div>
+
+                <div class="cast-body">
+                  ${tab === 'base'
+                    ? html`<div class="cast-panel">
                         <div class="cast-row">
                           <div class="cast-main">
                             <span class="cast-label">基础外貌</span>
                             <textarea
-                              class="textarea"
-                              style="min-height:96px"
+                              class="textarea cast-look"
                               placeholder="英文：发型、五官、肤色、体型"
                               value=${char.look}
                               onInput=${(e) => patch(i, { look: e.currentTarget.value })}
                             ></textarea>
                           </div>
-                          <div class="cast-ref-col">
-                            <span class="cast-label">基础参考图</span>
-                            <div class="ref-area">
-                              ${refThumb(slug, char.ref, setZoom)}
-                              <div class="ref-actions">
-                                <${Button}
-                                  class="ref-gen"
-                                  size="sm"
-                                  icon="refresh"
-                                  disabled=${Boolean(working) || busy}
-                                  onClick=${() => generateRef(i, null)}
-                                >
-                                  ${working === `${cleanId(char.id)}:base` ? '生成中…' : char.ref ? '重新生成' : '生成参考图'}
-                                </${Button}>
-                                <div class="ref-icon-row">
-                                  <label class="icon-btn sm" title="上传参考图" aria-label="上传参考图" style="cursor:pointer">
-                                    <${Icon} name="upload" size=${14} />
-                                    <input
-                                      type="file"
-                                      accept="image/png,image/jpeg,image/webp"
-                                      style="display:none"
-                                      onChange=${(e) => uploadRef(i, null, e)}
-                                    />
-                                  </label>
-                                  ${char.ref
-                                    ? html`<${IconButton} icon="trash" label="清除参考图" variant="danger" size="sm" disabled=${Boolean(working)} onClick=${() => clearRef(i, null)} />`
-                                    : null}
-                                </div>
-                              </div>
-                            </div>
+                          ${renderRefCol(i, null, char)}
+                        </div>
+                      </div>`
+                    : variant
+                      ? html`<div class="cast-panel">
+                          <div class="cast-variant-head">
+                            <span class="cast-id">${variant.id}</span>
+                            <input
+                              class="input cast-name"
+                              placeholder="NUDE 15"
+                              value=${variant.name}
+                              onInput=${(e) => patchVariant(i, activeVariantIndex, { name: e.currentTarget.value })}
+                            />
+                            <input
+                              class="input cast-note"
+                              placeholder="备注"
+                              title="备注：只给自己看"
+                              value=${variant.note || ''}
+                              onInput=${(e) => patchVariant(i, activeVariantIndex, { note: e.currentTarget.value })}
+                            />
+                            <${IconButton}
+                              icon="x"
+                              label="删除变种"
+                              variant="danger"
+                              size="sm"
+                              onClick=${() => removeVariant(i, activeVariantIndex)}
+                            />
                           </div>
-                        </div>
-                      </div>
-
-                      <div class="cast-block variants">
-                        <span class="cast-label">
-                          变种 <span class="cast-id">${(char.variants || []).length}</span>
-                        </span>
-                        ${(char.variants || []).map(
-                          (variant, j) => html`<div class="cast-variant" key=${variant.id + j}>
-                            <div class="row" style="gap:6px;align-items:center">
-                              <span class="cast-id">${variant.id}</span>
-                              <input
-                                class="input"
-                                style="flex:1;min-width:0"
-                                placeholder="NUDE 15"
-                                value=${variant.name}
-                                onInput=${(e) => patchVariant(i, j, { name: e.currentTarget.value })}
-                              />
-                              <input
-                                class="input"
-                                style="max-width:190px"
-                                placeholder="备注（中文，只给自己看）"
-                                value=${variant.note || ''}
-                                onInput=${(e) => patchVariant(i, j, { note: e.currentTarget.value })}
-                              />
-                              <${IconButton} icon="x" label="删除变种" variant="danger" size="sm" onClick=${() => removeVariant(i, j)} />
+                          <div class="cast-row">
+                            <div class="cast-main">
+                              <span class="cast-label">变种外貌</span>
+                              <textarea
+                                class="textarea cast-look"
+                                placeholder="英文：15 years old, slim, medium breasts, completely naked"
+                                value=${variant.look}
+                                onInput=${(e) => patchVariant(i, activeVariantIndex, { look: e.currentTarget.value })}
+                              ></textarea>
                             </div>
-                            <div class="cast-row">
-                              <div class="cast-main">
-                                <textarea
-                                  class="textarea"
-                                  style="min-height:88px"
-                                  placeholder="英文：15 years old, slim, medium breasts, completely naked"
-                                  value=${variant.look}
-                                  onInput=${(e) => patchVariant(i, j, { look: e.currentTarget.value })}
-                                ></textarea>
-                              </div>
-                              <div class="cast-ref-col">
-                                <div class="ref-area">
-                                  ${refThumb(slug, variant.ref, setZoom)}
-                                  <div class="ref-actions">
-                                    <${Button}
-                                      class="ref-gen"
-                                      size="sm"
-                                      icon="refresh"
-                                      disabled=${Boolean(working) || busy}
-                                      onClick=${() => generateRef(i, j)}
-                                    >
-                                      ${working === `${cleanId(char.id)}:${cleanId(variant.id)}` ? '生成中…' : variant.ref ? '重新生成' : '生成参考图'}
-                                    </${Button}>
-                                    <div class="ref-icon-row">
-                                      <label class="icon-btn sm" title="上传参考图" aria-label="上传参考图" style="cursor:pointer">
-                                        <${Icon} name="upload" size=${14} />
-                                        <input
-                                          type="file"
-                                          accept="image/png,image/jpeg,image/webp"
-                                          style="display:none"
-                                          onChange=${(e) => uploadRef(i, j, e)}
-                                        />
-                                      </label>
-                                      ${variant.ref
-                                        ? html`<${IconButton} icon="trash" label="清除参考图" variant="danger" size="sm" disabled=${Boolean(working)} onClick=${() => clearRef(i, j)} />`
-                                        : null}
-                                    </div>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          </div>`,
-                        )}
-                        <div class="row">
-                          <${Button} size="sm" variant="ghost" icon="plus" onClick=${() => addVariant(i)}>变种</${Button}>
-                        </div>
-                      </div>
-                    </div>
-                  </section>`,
-                )}
-              </div>`
-            : html`<div class="hint">还没有角色。先在这里定义主角，页面上才能选。</div>`}
+                            ${renderRefCol(i, activeVariantIndex, variant)}
+                          </div>
+                        </div>`
+                      : null}
+                </div>
+              </section>`;
+            })}
+          </div>`
+        : html`<div class="hint">还没有角色。先在这里定义主角，页面上才能选。</div>`}
 
-        <div class="row">
-          <${Button} variant="ghost" icon="plus" onClick=${add}>角色</${Button}>
-        </div>
+    <div class="row">
+      <${Button} variant="ghost" icon="plus" onClick=${add}>角色</${Button}>
+    </div>
     ${zoom
       ? html`<div class="ref-lightbox" onClick=${() => setZoom('')}>
           <img src=${zoom} alt="" onClick=${(e) => e.stopPropagation()} />

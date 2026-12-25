@@ -12,10 +12,15 @@ import { Field } from './item-form.mjs';
 import AdvancedBox, { splitFields } from './advanced.mjs';
 import { Select } from './ui.mjs';
 
-export default function PagePanel({ slug, page, mutate, setSelection, characters = [] }) {
+export default function PagePanel({ slug, page, mutate, setSelection, characters = [], selection = null }) {
   const [hoverRef, setHoverRef] = useState(null);
   const cast = castOfPage(page);
   const castOf = (id) => cast.find((entry) => entry.ref === id) || null;
+  const selectedIds = selection
+    ? Array.isArray(selection.ids) && selection.ids.length
+      ? selection.ids
+      : [selection.id]
+    : [];
   const [basicFields, advancedFields] = splitFields(PAGE);
   const renderField = (field) => html`<${Field}
     key=${field.key}
@@ -113,21 +118,23 @@ export default function PagePanel({ slug, page, mutate, setSelection, characters
                     checked=${active}
                     onChange=${(e) => toggleCharacter(char, e.currentTarget.checked)}
                   />
-                  <span class="grow ellipsis" title=${char.name || char.id}>${char.name || char.id}</span>
+                  <span class="grow ellipsis cast-pick-name" title=${char.name || char.id}>${char.name || char.id}</span>
                 </label>
-                ${variants.length
-                  ? html`<${Select}
-                      class="cast-pick-variant"
-                      size="sm"
-                      value=${currentVariant}
-                      disabled=${!active}
-                      options=${[
-                        { value: '', label: '基础' },
-                        ...variants.map((variant) => ({ value: variant.id, label: variant.name || variant.id })),
-                      ]}
-                      onChange=${(v) => setVariant(char, v || '')}
-                    />`
-                  : html`<span class="mono small">${char.id}</span>`}
+                ${active && variants.length
+                  ? html`<div class="cast-pick-variant-row">
+                      <span class="cast-pick-variant-label">变种</span>
+                      <${Select}
+                        class="cast-pick-variant"
+                        size="sm"
+                        value=${currentVariant}
+                        options=${[
+                          { value: '', label: '基础' },
+                          ...variants.map((variant) => ({ value: variant.id, label: variant.name || variant.id })),
+                        ]}
+                        onChange=${(v) => setVariant(char, v || '')}
+                      />
+                    </div>`
+                  : null}
               </div>`;
             })}
           </div>`
@@ -142,7 +149,11 @@ export default function PagePanel({ slug, page, mutate, setSelection, characters
       <div class="col" style="gap:4px">
         ${page.items.length
           ? page.items.map(
-              (it, i) => html`<div class=${cls('rowitem', `type-${it.type}`)} key=${it.id || i} onClick=${() => setSelection({ kind: it.type, id: it.id })}>
+              (it, i) => html`<div
+                class=${cls('rowitem', `type-${it.type}`, selectedIds.includes(it.id) && 'on')}
+                key=${it.id || i}
+                onClick=${() => setSelection({ kind: it.type, id: it.id })}
+              >
                 <span class="row-type">${itemType(it.type)?.label || it.type}${it.type === 'panel' ? i + 1 : ''}</span>
                 <span class="grow ellipsis">${(it.text || it.caption || it.ref || it.note || '（空）').slice(0, 40)}</span>
               </div>`

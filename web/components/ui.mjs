@@ -121,6 +121,16 @@ export function PanelBox({ title, tag, tagKind, children }) {
   </section>`;
 }
 
+/** 面板标题栏：标题 + 可选计数 + 右侧操作 */
+export function PanelHead({ title, count, class: className, children }) {
+  return html`<div class=${cls('panel-head', className)}>
+    <span class="panel-head-title">${title}</span>
+    ${count !== undefined && count !== null ? html`<span class="panel-head-count">${count}</span>` : null}
+    <div class="spacer"></div>
+    ${children}
+  </div>`;
+}
+
 /** 原生 details 折叠块，样式统一 */
 export function Fold({ summary, class: className, children }) {
   return html`<details class=${cls('fold', className)}>

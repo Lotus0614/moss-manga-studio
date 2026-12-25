@@ -95,12 +95,7 @@ export default function ProjectsPage() {
                           ${p.covers.map((src) => html`<img src=${src} alt="" loading="lazy" />`)}
                         </div>`
                       : null}
-                  </div>
-                  <div class="meta">
-                    <div class="name">${p.name}</div>
-                    <div class="row">
-                      <span class="sub">${p.pages} 页 · ${p.images || 0} 张图</span>
-                      <div class="spacer"></div>
+                    <div class="card-actions">
                       <${IconButton}
                         icon="trash"
                         label="删除项目"
@@ -109,6 +104,10 @@ export default function ProjectsPage() {
                         onClick=${(e) => remove(e, p)}
                       />
                     </div>
+                  </div>
+                  <div class="meta">
+                    <div class="name">${p.name}</div>
+                    <span class="sub">${p.pages} 页 · ${p.images || 0} 张图</span>
                   </div>
                 </div>`
               )}

@@ -26,7 +26,7 @@ import ItemForm from '../components/item-form.mjs';
 import { TYPES, itemType } from '../../config/manga.mjs';
 import { PromptPanel, HistoryPanel, ChangesPanel } from '../components/workbench.mjs';
 import EditModal from '../components/edit-modal.mjs';
-import { Button, FormField, Icon, IconButton, Modal, Select } from '../components/ui.mjs';
+import { Button, FormField, Icon, IconButton, Modal, PanelHead, Select } from '../components/ui.mjs';
 import { exportLongImage, exportPdf, exportZip, pagesInRange } from '../components/export.mjs';
 import { compilePage } from '../../core/compile.mjs';
 import { useLivePage } from '../realtime.mjs';
@@ -680,7 +680,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
 
   return html`<div class="editor">
     <aside class="rail">
-      <div class="rail-head">PAGES<div class="spacer"></div>${pages.length}</div>
+      <${PanelHead} class="rail-head" title="页面" count=${pages.length} />
       <div class="rail-list" ref=${railListRef}>
         ${pages.map(
           (p) => html`<div class=${cls('pg', p.id === page.id && 'on')} key=${p.id} onClick=${() => go(`/p/${projectId}/p/${p.id}`)}>
@@ -727,8 +727,8 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
             </button>
           </div>
           <div class="wb-body">${workbenchBody}</div>
-          <div class="wb-foot" title=${version ? `${version.id} · seed ${version.seed}` : '还没有生成过'}>
-            ${version ? `${version.id} · seed ${version.seed}` : '还没有生成过'}
+          <div class="wb-foot" title=${version ? version.id : '还没有生成过'}>
+            ${version ? `当前 ${version.id}` : '还没有生成过'}
           </div>
         </aside>`}
 
@@ -867,7 +867,10 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
     </section>
 
     <aside class="inspect">
-      <div class="inspect-head">${multi ? `已选 ${selectedIds.length} 项` : selected ? `${itemType(selected.type)?.label || selected.type}属性` : '页面属性'}</div>
+      <${PanelHead}
+        class="inspect-head"
+        title=${multi ? `已选 ${selectedIds.length} 项` : selected ? `${itemType(selected.type)?.label || selected.type}属性` : '页面属性'}
+      />
       <div class="inspect-body">${multi
         ? html`<div class="inspect-card">
             <div class="inspect-card-title">
@@ -899,7 +902,14 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
               onBack=${() => setSelection(null)}
               onCopy=${copySelected}
             />`
-          : html`<${PagePanel} slug=${projectId} page=${page} mutate=${mutate} setSelection=${select} characters=${characters} />`}</div>
+          : html`<${PagePanel}
+              slug=${projectId}
+              page=${page}
+              mutate=${mutate}
+              setSelection=${select}
+              characters=${characters}
+              selection=${selection}
+            />`}</div>
     </aside>
 
     <${Modal}
