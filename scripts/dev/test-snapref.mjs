@@ -6,7 +6,8 @@ import { mkdtemp, writeFile, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { normalizeCharacters } from '../../core/characters.mjs';
+import { normalizeCharacters, normalizeCast } from '../../core/characters.mjs';
+import { normalizePage } from '../../core/manga-doc.mjs';
 import { planPageReferences, isSnaprefAutoParam } from '../../core/references.mjs';
 import { buildReferenceSheet, sanitizeColorWords } from '../../core/refsheet.mjs';
 import { checkWorkflow, saveWorkflow } from '../lib/workflow.mjs';
@@ -179,6 +180,73 @@ await test('多个角色：multi_character=true、按出场顺序占槽位', () 
   assert.equal(plan.values.mix_roles, 'char,char,style,style,style,style,style,style');
 });
 
+await test('本页角色权重：cast 覆盖 > 参考图默认 > 1，范围 0–2', () => {
+  assert.deepEqual(normalizeCast([{ ref: 'rin', weight: 1.234 }, { ref: 'kai', weight: 9 }, { ref: 'mei', weight: -3 }, { ref: 'jun', weight: 'x' }]), [
+    { ref: 'rin', weight: 1.23 },
+    { ref: 'kai', weight: 2 },
+    { ref: 'mei', weight: 0 },
+    { ref: 'jun' },
+  ]);
+
+  const override = planPageReferences({
+    page: { cast: [{ ref: 'rin', variant: 'coat', weight: 1.35 }] },
+    project,
+  });
+  assert.equal(override.values.weight_1, 1.35);
+  assert.equal(override.snapshot.refs[0].weight, 1.35);
+
+  const zero = planPageReferences({
+    page: { cast: [{ ref: 'rin', variant: 'coat', weight: 0 }] },
+    project,
+  });
+  assert.equal(zero.values.weight_1, 0, '0 是有效权重，不能回退默认');
+
+  const weighted = {
+    ...project,
+    characters: normalizeCharacters([
+      {
+        ...char,
+        variants: [
+          { ...char.variants[0], ref: { ...char.variants[0].ref, weight: 0.6 } },
+          char.variants[1],
+        ],
+      },
+    ]),
+  };
+  const inherited = planPageReferences({
+    page: { cast: [{ ref: 'rin', variant: 'coat' }] },
+    project: weighted,
+  });
+  assert.equal(inherited.values.weight_1, 0.6);
+  const plain = planPageReferences({
+    page: { cast: [{ ref: 'rin', variant: 'plain' }] },
+    project: weighted,
+  });
+  assert.equal(plain.values.weight_1, 1);
+});
+
+await test('页面 fidelity：覆盖项目 / 全局，未设置不注入', () => {
+  const page = { cast: [{ ref: 'rin', variant: 'coat' }], fidelity: 0.92 };
+  const plan = planPageReferences({ page, project });
+  assert.equal(plan.values.fidelity, 0.92);
+  assert.equal(planPageReferences({ page: { ...page, fidelity: 5 }, project }).values.fidelity, 1);
+  assert.equal(planPageReferences({ page: { ...page, fidelity: -1 }, project }).values.fidelity, 0);
+  assert.equal('fidelity' in planPageReferences({ page: { cast: [{ ref: 'rin', variant: 'coat' }] }, project }).values, false);
+
+  const noRef = planPageReferences({
+    page: { cast: [{ ref: 'kai' }], fidelity: 0.9 },
+    project: { ...project, characters: [...project.characters, { id: 'kai', name: 'K', look: 'black hair' }] },
+  });
+  assert.equal(noRef.enabled, false);
+  assert.equal('fidelity' in noRef.values, false);
+
+  const web = normalizePage({ fidelity: 0.9, cast: [{ ref: 'rin', weight: 1.2 }] });
+  assert.equal(web.fidelity, 0.9);
+  assert.deepEqual(web.cast, [{ ref: 'rin', weight: 1.2 }]);
+  const bad = normalizePage({ fidelity: 'oops' });
+  assert.equal('fidelity' in bad, false);
+});
+
 await test('自动占位符识别', () => {
   assert.equal(isSnaprefAutoParam('reference_3'), true);
   assert.equal(isSnaprefAutoParam('weight_8'), true);
@@ -241,6 +309,27 @@ await test('prepareRender：有参考图自动切 SnapRef 工作流并填占位�
   assert.equal(prepared.graph['179'].inputs.reference_1, 'moss_ref/variant.png');
   assert.equal(prepared.graph['181'].inputs.switch, true);
   assert.deepEqual(prepared.uploads.map((u) => u.file), ['variant.png']);
+
+  // 页面权重 / fidelity 会覆盖项目与全局设置并进入版本快照
+  const tunedPage = {
+    ...page,
+    fidelity: 0.93,
+    cast: [{ ref: 'rin', variant: 'coat', weight: 1.4 }],
+  };
+  const tunedConfig = { ...config, params: { fidelity: 0.7 } };
+  const tunedProject = { ...project, params: { fidelity: 0.6 } };
+  const tuned = await prepareRender({ dir: configDir, configDir, project: tunedProject, page: tunedPage, config: tunedConfig, opts: {} });
+  assert.equal(tuned.ok, true, tuned.error);
+  assert.equal(tuned.values.fidelity, 0.93);
+  assert.equal(tuned.graph['179'].inputs.fidelity, 0.93);
+  assert.equal(tuned.graph['179'].inputs.weight_1, 1.4);
+  assert.equal(tuned.snapref.fidelity, 0.93);
+  assert.equal(tuned.snapref.refs[0].weight, 1.4);
+
+  const inherited = await prepareRender({ dir: configDir, configDir, project: tunedProject, page, config: tunedConfig, opts: {} });
+  assert.equal(inherited.ok, true, inherited.error);
+  assert.equal(inherited.values.fidelity, 0.6, '页面没设时跟随项目设置');
+  assert.equal(inherited.snapref.fidelity, 0.6);
 });
 
 await test('prepareRender：无参考图用普通工作流 / --no-ref 回退 / 缺 SnapRef 工作流给安装提示', async () => {

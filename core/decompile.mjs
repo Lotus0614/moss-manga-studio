@@ -26,9 +26,7 @@ const SHAPE_HINTS = [
 const BUBBLE_HINTS = [
   [/jagged\s+explosive/i, 'shout'],
   [/cloud-shaped|scalloped/i, 'thought'],
-  [/dashed/i, 'heart'],
   [/shaky\s+wavy/i, 'tremble'],
-  [/three tiny circles/i, 'whisper'],
   [/sound effect/i, 'sfx'],
   [/narration|directly on the artwork/i, 'narration'],
 ];

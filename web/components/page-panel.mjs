@@ -1,20 +1,49 @@
 // 右栏：页面属性。字段来自 config/manga.mjs 的 PAGE，加字段不用改这里。
 // 「本页角色」是页面级独立配置（page.cast）：勾选角色、选对应变种，
 // 添加后自动进 summary 角色表和参考图计划，不受角色框绑定；hover 展示参考图。
+// 有参考图的角色可以单独调权重（page.cast[].weight），页面还可以覆盖 fidelity。
 // 标了 advanced 的字段（summary.meta / summary.caption）收在「高级选项」里。
 // 控件和格子表单共用 item-form 的 Field：tags / palette 这类才不会被当成文本框。
 
-import { html, cls, toast, useState } from '../lib.mjs';
+import { html, cls, toast, useState, useEffect, api } from '../lib.mjs';
 import { PAGE, itemType } from '../../config/manga.mjs';
-import { castOfPage } from '../../core/characters.mjs';
-import { resolveCharacterReference } from '../../core/references.mjs';
+import { castOfPage, normalizeCastWeight } from '../../core/characters.mjs';
+import { resolveCharacterReference, clampFidelity } from '../../core/references.mjs';
 import { Field } from './item-form.mjs';
 import AdvancedBox, { splitFields } from './advanced.mjs';
 import { Select } from './ui.mjs';
 
-export default function PagePanel({ slug, page, mutate, setSelection, characters = [], selection = null }) {
+const DEFAULT_FIDELITY = 0.85;
+const clampWeight = (raw) => {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return 1;
+  return Math.round(Math.min(2, Math.max(0, n)) * 100) / 100;
+};
+
+export default function PagePanel({ slug, page, mutate, setSelection, characters = [], selection = null, project = null, config = null }) {
   const [hoverRef, setHoverRef] = useState(null);
+  const [wfFidelity, setWfFidelity] = useState(null);
   const cast = castOfPage(page);
+  const wfName = String(config?.snapref?.name || config?.workflow?.name || '').trim();
+
+  // 页面没覆盖 fidelity 时，显示实际会跟随的默认值：项目 > 全局 > 工作流占位符默认
+  useEffect(() => {
+    if (!wfName) return;
+    let alive = true;
+    api(`/api/workflows/${encodeURIComponent(wfName)}`)
+      .then((data) => {
+        if (!alive) return;
+        const param = (data.params || []).find((p) => p.name === 'fidelity');
+        if (param?.hasDefault && Number.isFinite(Number(param.defaultValue))) setWfFidelity(Number(param.defaultValue));
+        else setWfFidelity(null);
+      })
+      .catch(() => {
+        if (alive) setWfFidelity(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [wfName]);
   const castOf = (id) => cast.find((entry) => entry.ref === id) || null;
   const selectedIds = selection
     ? Array.isArray(selection.ids) && selection.ids.length
@@ -32,6 +61,46 @@ export default function PagePanel({ slug, page, mutate, setSelection, characters
   function setCast(nextCast) {
     mutate((cur) => ({ ...cur, cast: nextCast }));
   }
+
+  /** 改本页角色权重；weight 传 undefined 表示恢复默认（删掉页面覆盖） */
+  function setCastWeight(char, weight) {
+    const nextWeight = weight === undefined ? undefined : normalizeCastWeight(weight);
+    let touched = false;
+    const next = cast.map((entry) => {
+      if (entry.ref !== char.id || touched) return entry;
+      touched = true;
+      if (nextWeight === undefined) {
+        const { weight: _drop, ...rest } = entry;
+        return rest;
+      }
+      return { ...entry, weight: nextWeight };
+    });
+    setCast(next);
+  }
+
+  /** 页面级 fidelity 覆盖；undefined 表示恢复跟随项目 / 全局 / 工作流默认 */
+  function setPageFidelity(value) {
+    const nextValue = value === undefined ? undefined : clampFidelity(value);
+    mutate((cur) => {
+      const next = { ...cur };
+      if (nextValue === undefined) delete next.fidelity;
+      else next.fidelity = nextValue;
+      return next;
+    });
+  }
+
+  const inheritedFidelityRaw =
+    project?.params?.fidelity ?? config?.params?.fidelity ?? wfFidelity ?? DEFAULT_FIDELITY;
+  const inheritedFidelity = Number.isFinite(Number(inheritedFidelityRaw))
+    ? clampFidelity(inheritedFidelityRaw)
+    : DEFAULT_FIDELITY;
+  const pageFidelity = clampFidelity(page.fidelity);
+  const fidelityValue = pageFidelity ?? inheritedFidelity;
+  const hasRef = characters.some((char) => {
+    const entry = castOf(char.id);
+    if (!entry) return false;
+    return Boolean(resolveCharacterReference(char, entry.variant || '')?.ref?.file);
+  });
 
   function toggleCharacter(char, on) {
     if (on) {
@@ -106,6 +175,10 @@ export default function PagePanel({ slug, page, mutate, setSelection, characters
               const active = Boolean(entry);
               const variants = Array.isArray(char.variants) ? char.variants : [];
               const currentVariant = entry?.variant || '';
+              const picked = active ? resolveCharacterReference(char, currentVariant) : null;
+              const hasOwnRef = Boolean(picked?.ref?.file);
+              const defaultWeight = clampWeight(picked?.ref?.weight ?? 1);
+              const weightValue = clampWeight(entry?.weight ?? defaultWeight);
               return html`<div
                 class=${`cast-pick ${active ? 'on' : ''}`}
                 key=${char.id}
@@ -135,8 +208,56 @@ export default function PagePanel({ slug, page, mutate, setSelection, characters
                       />
                     </div>`
                   : null}
+                ${active && hasOwnRef
+                  ? html`<div class="cast-pick-weight-row">
+                      <span class="cast-pick-variant-label">权重</span>
+                      <input
+                        type="range"
+                        min="0"
+                        max="2"
+                        step="0.05"
+                        value=${weightValue}
+                        title=${`默认 ${defaultWeight.toFixed(2)}`}
+                        onInput=${(e) => setCastWeight(char, Number(e.currentTarget.value))}
+                      />
+                      <span class="cast-pick-weight-val">${weightValue.toFixed(2)}</span>
+                      <button
+                        type="button"
+                        class="cast-reset"
+                        title="恢复默认权重"
+                        disabled=${entry.weight === undefined}
+                        onClick=${() => setCastWeight(char, undefined)}
+                      >↺</button>
+                    </div>`
+                  : null}
               </div>`;
             })}
+            ${hasRef
+              ? html`<div class="cast-fidelity">
+                  <div class="cast-fidelity-head">
+                    <span class="grow cast-fidelity-name">参考保真度 <span class="mono small">fidelity</span></span>
+                    <span class="cast-pick-weight-val">${fidelityValue.toFixed(2)}</span>
+                    <button
+                      type="button"
+                      class="cast-reset"
+                      title="恢复默认保真度"
+                      disabled=${pageFidelity === undefined}
+                      onClick=${() => setPageFidelity(undefined)}
+                    >↺</button>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.01"
+                    value=${fidelityValue}
+                    onInput=${(e) => setPageFidelity(Number(e.currentTarget.value))}
+                  />
+                  <span class="hint">${pageFidelity !== undefined
+                    ? `仅本页生效 · 默认 ${inheritedFidelity.toFixed(2)}`
+                    : `跟随项目 / 全局设置（${inheritedFidelity.toFixed(2)}）`}</span>
+                </div>`
+              : null}
           </div>`
         : html`<span class="hint">项目还没有角色，点顶栏「角色表」添加。</span>`}
     </section>

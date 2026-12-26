@@ -54,6 +54,7 @@ import {
   normalizeCharacters,
   normalizeVariants,
   normalizeCast,
+  normalizeCastWeight,
   variantsOf,
   castOfPage,
   cleanCharacterId,
@@ -929,10 +930,14 @@ async function cmdPage() {
     const sub = positional[2] || 'list';
     const cast = castOfPage(page);
     if (sub === 'list') {
-      const rows = cast.map((entry) => [entry.ref, entry.variant || '—']);
+      const rows = cast.map((entry) => [
+        entry.ref,
+        entry.variant || '—',
+        entry.weight !== undefined ? String(entry.weight) : '默认',
+      ]);
       return out(
         { ok: true, cast, page: page.id },
-        rows.length ? table(rows, ['角色', '变种']) : `第 ${page.index} 页还没有配置本页角色`
+        rows.length ? table(rows, ['角色', '变种', '权重']) : `第 ${page.index} 页还没有配置本页角色`
       );
     }
     const chars = Array.isArray(project.characters) ? project.characters : [];
@@ -947,11 +952,44 @@ async function cmdPage() {
         fail(`「${owner.name}」没有这个变种：${wanted}（现有：${variants.map((v) => v.id).join(', ') || '无'}）`);
       }
       const variant = wanted || (variants[0]?.id || '');
-      const nextCast = normalizeCast([...cast, variant ? { ref, variant } : { ref }]);
+      const entry = variant ? { ref, variant } : { ref };
+      if (flags.weight !== undefined) {
+        if (flags.weight === true || flags.weight === '') fail('--weight 需要一个 0–2 的数字');
+        const weight = normalizeCastWeight(flags.weight);
+        if (weight === undefined) fail(`--weight 不是合法数字：${flags.weight}`);
+        entry.weight = weight;
+      }
+      const nextCast = normalizeCast([...cast, entry]);
       const saved = await savePage(DIR, project.slug, { ...page, cast: nextCast }, { actor: 'cli' });
       return out(
         { ok: true, cast: saved.page.cast, page: saved.page, rev: saved.rev },
         `已把「${ref}」${variant ? `（${variant}）` : ''}加入第 ${page.index} 页的本页角色（rev ${saved.rev}）`
+      );
+    }
+    if (sub === 'weight') {
+      const wantedVariant = cleanCharacterId(flags.variant);
+      const index = cast.findIndex((entry) => entry.ref === ref && (!wantedVariant || (entry.variant || '') === wantedVariant));
+      if (index < 0) fail(`第 ${page.index} 页的本页角色里没有「${ref}」${wantedVariant ? `（${wantedVariant}）` : ''}`);
+      const clearing = flags.default === true || flags.reset === true;
+      if (!clearing && (flags.weight === undefined || flags.weight === true || flags.weight === '')) {
+        fail('需要 --weight <0-2>，或用 --default 恢复默认权重');
+      }
+      const weight = clearing ? undefined : normalizeCastWeight(flags.weight);
+      if (!clearing && weight === undefined) fail(`--weight 不是合法数字：${flags.weight}`);
+      const nextCast = cast.map((entry, i) => {
+        if (i !== index) return entry;
+        if (weight === undefined) {
+          const { weight: _drop, ...rest } = entry;
+          return rest;
+        }
+        return { ...entry, weight };
+      });
+      const saved = await savePage(DIR, project.slug, { ...page, cast: nextCast }, { actor: 'cli' });
+      return out(
+        { ok: true, cast: saved.page.cast, page: saved.page, rev: saved.rev },
+        weight === undefined
+          ? `已恢复「${ref}」在第 ${page.index} 页的默认权重（rev ${saved.rev}）`
+          : `已把「${ref}」在第 ${page.index} 页的权重设为 ${weight}（rev ${saved.rev}）`
       );
     }
     if (sub === 'remove') {
@@ -963,7 +1001,7 @@ async function cmdPage() {
         `已从第 ${page.index} 页的本页角色移除「${ref}」（rev ${saved.rev}）`
       );
     }
-    fail('用法：manga page cast list|add|remove --page N [--ref ID] [--variant V]');
+    fail('用法：manga page cast list|add|remove|weight --page N [--ref ID] [--variant V] [--weight W]');
   }
 
   if (action === 'add-character') {
@@ -1372,7 +1410,7 @@ function cmdHelp() {
     manga page list
     manga page show --page N [--summary]
     manga page set  --page N --file patch.json   items 按 id 合并
-    manga page cast list|add|remove --page N [--ref ID] [--variant V]   本页角色（独立于角色框）
+    manga page cast list|add|remove|weight --page N [--ref ID] [--variant V] [--weight W]   本页角色（独立于角色框）
     manga page delete --page N
 
   出图

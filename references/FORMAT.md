@@ -136,8 +136,9 @@ node manga.mjs character list
     "note": "",            // 整页备注，只给人看，不进 summary（和 item 的 note 一个意思）
     "summaryMeta": [],     // summary.meta，留空 = 用画风自带的
     "summaryCaption": "",  // ⚠️ 整段覆盖，填了格数/文字锁/角色表全部失效。留空
+    "fidelity": 0.9,       // 可选：本页 SnapRef 参考保真度（0–1），不填跟随项目 / 全局 / 工作流默认
     "cast": [              // 本页角色（页面级独立配置，不受 character 框绑定）
-        { "ref": "mio", "variant": "home" }
+        { "ref": "mio", "variant": "home", "weight": 1.2 } // weight 可选：0–2，本页覆盖该参考图权重
     ],
     "items": [],
 }
@@ -151,7 +152,8 @@ node manga.mjs character list
 | `vertical` | bool | 全局文字竖排，默认 `true` |
 | `scene` | longtext | 整页场景 + 版式。**这是剧情和构图唯一的入口**，格式见 TECHNIQUES |
 | `note` | longtext | 整页备注，**只给人看，不进提示词**（和 item 的 note 一样） |
-| `cast` | array | 本页角色：`[{ ref, variant? }]`。独立于角色框，决定 summary 的 `CHARACTERS IN THIS PAGE` 角色表和参考图注入。网页右栏「本页角色」里勾选角色和变种 |
+| `fidelity` | number? | 页面级 SnapRef 参考保真度（0–1），只在本页有参考图时生效。不填 = 跟随项目 / 全局 / 工作流默认。网页右栏「本页角色」底部滑块 |
+| `cast` | array | 本页角色：`[{ ref, variant?, weight? }]`。独立于角色框，决定 summary 的 `CHARACTERS IN THIS PAGE` 角色表和参考图注入；`weight`（0–2）覆盖该参考图标权重，不填跟随参考图自身 `weight` / 1。网页右栏「本页角色」里勾选角色、选变种、调权重 |
 | `summaryMeta` | tags | `summary.meta`，留空 = 用画风自带的 `meta` |
 | `summaryCaption` | longtext | **整段覆盖**。填了它，`scene`、格数、文字锁、角色表全都不进提示词。**保持空** |
 
@@ -263,16 +265,18 @@ PANEL TWO, the RIGHT panel of the middle row, to the RIGHT of PANEL THREE — cl
 
 | 值 | 界面名 | 拼进去的措辞 | 什么时候用 |
 | --- | --- | --- | --- |
-| `speech` | 对话 | white oval speech bubble, thin black outline | 默认 |
-| `speech-notail` | 对话·无指向 | …no tail, no point, round bubbles | **说话人不在画面里**（POV、画外音） |
-| `shout` | 喊叫 | jagged spiky speech bubble | 2–6 字的短促喊叫 |
-| `whisper` | 小声 | small round white speech bubble, tail of tiny circles | 耳语、不敢出声 |
-| `tremble` | 颤抖 | white speech bubble with a shaky wavy outline | 哭腔、发抖 |
-| `thought` | 内心 | white cloud-shaped thought bubble, scalloped edge | 内心独白（要有虚线小圆指向本人，见 TECHNIQUES） |
-| `heart` | 心之声 | speech bubble with a dashed outline | 心动、撒娇的声音 |
-| `narration` | 旁白·白框 | narration in a plain white rectangular box with a thin black border | 描述性旁白，压在复杂画面上也能读清 |
-| `narration-bare` | 旁白·裸字 | narration printed directly on the artwork, no box, thin white outline | 无框旁白，靠白色描边浮起来 |
-| `sfx` | 拟声词 | hand-lettered sound effect, bold brush strokes, no bubble | 拟声词，粗手写感 |
+| `speech` | 对话 | white oval speech bubble, thin black outline, single pointed tail | 默认，普通台词 |
+| `speech-notail` | 对话·无指向 | white oval speech bubble, thin black outline, no tail, no point | **说话人不在画面里**（POV、画外音） |
+| `shout` | 喊叫 | jagged explosion speech bubble, sharp triangular spikes, loud shout bubble, single tail, white fill, black outline | 2–6 字的短促喊叫 |
+| `burst` | 毛刺爆裂 | radial spiky speech bubble, dense short black spikes around the edge, sharp emphasis, white fill, black outline | 震惊、大怒、强烈强调 |
+| `tremble` | 颤抖 | wavy irregular speech bubble, shaky trembling outline, uneven edges, white fill, black outline | 哭腔、发抖 |
+| `thought` | 内心 | cloud-shaped thought bubble, scalloped edges, small circle chain, no pointed tail, white fill, black outline | 内心独白（要有虚线小圆指向本人，见 TECHNIQUES） |
+| `cracked` | 破碎气泡 | cracked broken speech bubble, fractured outline, broken pieces, weak voice, white fill, black outline | 虚弱、濒临崩溃、断断续续的声音 |
+| `robot` | 机械多边形 | angular polygonal speech bubble, geometric edges, robot voice bubble, sharp corners, no rounded curves, white fill, black outline | 机器人、机械音、系统语音 |
+| `electronic` | 电子音 | rectangular speech bubble with small spikes, electronic voice bubble, noisy electric effect, square corners, white fill, black outline | 电子设备、通讯器、广播、电波感声音 |
+| `narration` | 旁白·白框 | plain white rectangular narration box, thin black border, no tail | 描述性旁白，压在复杂画面上也能读清 |
+| `narration-bare` | 旁白·裸字 | narration printed directly on artwork, no box, thin white outline | 无框旁白，靠白色描边浮起来 |
+| `sfx` | 拟声词 | manga sound effect, hand-lettered | 拟声词，手写感 |
 
 **气泡没有「尾巴方向」字段**：形态只由 `kind` 决定，谁说的写进 `desc`。
 

@@ -2335,6 +2335,68 @@ label.icon-btn { cursor: pointer; }
   background: color-mix(in srgb, var(--type-color, var(--brand)) 11%, var(--surface));
 }
 
+/* ---- 右栏：本页角色权重 / 页面级 fidelity ---- */
+.cast-pick-weight-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 22px;
+}
+.cast-pick-weight-row input[type="range"],
+.cast-fidelity input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--brand);
+}
+.cast-pick-weight-val {
+  flex: none;
+  width: 34px;
+  text-align: right;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.cast-reset {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+.cast-reset:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.cast-reset:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+.cast-fidelity {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.cast-fidelity-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.cast-fidelity-name {
+  min-width: 0;
+}
+.cast-fidelity .hint {
+  font-size: 11px;
+}
+
 /* ---- 项目卡片 hover 操作 ---- */
 .card { transition: transform 0.12s, box-shadow 0.12s, border-color 0.12s; }
 .card:hover {

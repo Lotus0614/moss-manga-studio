@@ -22,6 +22,7 @@ export const SIZE_PRESETS = {
 
 import { pageField, itemType, optionsOf, fieldsOf } from '../config/manga.mjs';
 import { normalizeCast } from './characters.mjs';
+import { clampFidelity } from './references.mjs';
 
 /** 画风取值校验：以注册的页面字段为准，认不出就退回默认 */
 function isValidStyle(value) {
@@ -255,6 +256,7 @@ export function normalizePage(raw = {}) {
 
   // 本页角色只认 page.cast；和 character 框完全独立，不做旧数据迁移
   const cast = normalizeCast(raw.cast);
+  const fidelity = clampFidelity(raw.fidelity);
 
   const page = {
     id: raw.id || uid('pg'),
@@ -269,6 +271,7 @@ export function normalizePage(raw = {}) {
     note: String(raw.note || ''),
     summaryMeta: Array.isArray(raw.summaryMeta) ? raw.summaryMeta.map(String) : [],
     summaryCaption: String(raw.summaryCaption || ''),
+    ...(fidelity !== undefined ? { fidelity } : {}),
     cast,
     items,
   };

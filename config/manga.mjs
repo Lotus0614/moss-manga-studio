@@ -261,23 +261,13 @@ export const BUBBLES = [
     {
         value: 'speech',
         label: '对话',
-        phrase: 'white oval speech bubble, thin black outline, single tail',
+        phrase: 'white oval speech bubble, thin black outline, single pointed tail',
     },
     {
         value: 'speech-notail',
         label: '对话·无指向',
         // 说话人不在画面里、或不想让尾巴指人时用：无尾巴、无指向
         phrase: 'white oval speech bubble, thin black outline, no tail, no point',
-    },
-    {
-        value: 'tall',
-        label: '细长竖椭圆',
-        phrase: 'tall narrow vertical oval speech bubble, smooth outline, single tail, white fill, black outline',
-    },
-    {
-        value: 'rounded',
-        label: '圆角矩形',
-        phrase: 'vertical rounded rectangle speech bubble, smooth rounded corners, single tail, white fill, black outline',
     },
     {
         value: 'shout',
@@ -291,22 +281,6 @@ export const BUBBLES = [
         phrase: 'radial spiky speech bubble, dense short black spikes around the edge, sharp emphasis, white fill, black outline',
     },
     {
-        value: 'shock-lines',
-        label: '集中线',
-        // 只有一圈手绘放射线包围文字，没有实心气泡（参考「集中線 / 放射線」）
-        phrase: 'hand-drawn black radial shock lines surrounding the text, spiky concentration lines, no speech bubble outline',
-    },
-    {
-        value: 'whisper',
-        label: '小声',
-        phrase: 'small white speech bubble, tail of tiny circles, black outline',
-    },
-    {
-        value: 'whisper-dashed',
-        label: '虚线耳语',
-        phrase: 'small speech bubble with a dotted outline, dotted border, whisper bubble, white fill, black outline',
-    },
-    {
         value: 'tremble',
         label: '颤抖',
         phrase: 'wavy irregular speech bubble, shaky trembling outline, uneven edges, white fill, black outline',
@@ -315,11 +289,6 @@ export const BUBBLES = [
         value: 'thought',
         label: '内心',
         phrase: 'cloud-shaped thought bubble, scalloped edges, small circle chain, no pointed tail, white fill, black outline',
-    },
-    {
-        value: 'heart',
-        label: '心之声',
-        phrase: 'dashed-outline speech bubble with a small heart shape, white fill, black outline',
     },
     {
         value: 'cracked',

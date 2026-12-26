@@ -48,10 +48,19 @@ export function resolveCharacterReference(character, variantId) {
 }
 
 const clampWeight = (raw) => {
+  if (raw === null || raw === undefined || raw === '') return 1;
   const n = Number(raw);
   if (!Number.isFinite(n)) return 1;
-  return Math.min(2, Math.max(0, n));
+  return Math.round(Math.min(2, Math.max(0, n)) * 100) / 100;
 };
+
+/** 页面级 SnapRef fidelity：可选，范围 0–1；非法值返回 undefined */
+export function clampFidelity(raw) {
+  if (raw === null || raw === undefined || raw === '') return undefined;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return undefined;
+  return Math.round(Math.min(1, Math.max(0, n)) * 100) / 100;
+}
 
 /**
  * 生成一页的参考图计划。
@@ -80,6 +89,7 @@ export function planPageReferences({ page, project, opts = {} } = {}) {
         firstVariantId: variantId,
         from: picked?.from || null,
         ref: picked?.ref || null,
+        weight: entry.weight,
         itemId: target,
       });
       return;
@@ -93,6 +103,7 @@ export function planPageReferences({ page, project, opts = {} } = {}) {
           previous.ref = picked.ref;
           previous.from = picked.from;
           previous.variantId = variantId;
+          previous.weight = entry.weight;
         }
       }
       if (!variantWarned.has(char.id)) {
@@ -138,15 +149,17 @@ export function planPageReferences({ page, project, opts = {} } = {}) {
     variantId: entry.variantId,
     from: entry.from,
     file: entry.ref.file,
-    weight: clampWeight(entry.ref.weight),
+    weight: clampWeight(entry.weight ?? entry.ref.weight),
     remote: remoteRefPath(entry.ref.file),
   }));
 
   const enabled = refs.length > 0;
+  const pageFidelity = clampFidelity(page?.fidelity);
   const values = {
     enable_snapref: enabled,
     multi_character: refs.length > 1,
   };
+  if (enabled && pageFidelity !== undefined) values.fidelity = pageFidelity;
   for (let i = 1; i <= MAX_REFS; i += 1) {
     const ref = refs[i - 1];
     values[`reference_${i}`] = ref ? ref.remote : 'none';

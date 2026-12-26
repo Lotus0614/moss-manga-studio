@@ -176,12 +176,14 @@ manga character ref clear --id reina [--variant 15_nude]
 
 ```bash
 manga page cast list --page 12
-manga page cast add --page 12 --ref shion [--variant 15_nude]
+manga page cast add --page 12 --ref shion [--variant 15_nude] [--weight 1.2]
+manga page cast weight --page 12 --ref shion [--variant 15_nude] --weight 1.2   # 或 --default 恢复默认
 manga page cast remove --page 12 --ref shion
 ```
 
 - 不写 `--variant` 而角色有变种时，自动用第一个
-- 网页右栏「本页角色」勾选角色并选变种，hover 会显示对应参考图
+- `--weight` 是当前页的参考图权重（0–2），不填跟随默认；`page set --patch '{"fidelity":0.9}'` 可设页面级保真度
+- 网页右栏「本页角色」勾选角色并选变种，hover 会显示对应参考图；有参考图时角色下方有页面级权重滑块，卡片底部有页面级 fidelity 滑块
 - 角色框（`type: "character"`）仍然可用 `page add-character` 放到具体位置，但不会自动进本页角色表：
 
 ```bash
@@ -198,7 +200,7 @@ manga page list
 manga page show --page 3 [--summary]
 manga page set  --page 3 --file patch.json
 manga page set  --page 3 --patch '{"title":"车厢"}'
-manga page cast list|add|remove --page 3 [--ref ID] [--variant V]   # 本页角色（独立于角色框）
+manga page cast list|add|remove|weight --page 3 [--ref ID] [--variant V] [--weight W]   # 本页角色（独立于角色框）
 manga page set  --page 3 --file patch.json    # items 按 id 合并
 manga page delete --page 3
 ```

@@ -101,7 +101,15 @@ export function characterById(project, id, variantId) {
   };
 }
 
-/** 本页角色的清洗：只保留 { ref, variant? }，按 ref|variant 去重保序 */
+/** 本页角色权重的清洗：可选，范围 0–2，保留两位小数；非法值返回 undefined */
+export function normalizeCastWeight(raw) {
+  if (raw === null || raw === undefined || raw === '') return undefined;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return undefined;
+  return Math.round(Math.min(2, Math.max(0, n)) * 100) / 100;
+}
+
+/** 本页角色的清洗：保留 { ref, variant?, weight? }，按 ref|variant 去重保序 */
 export function normalizeCast(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
@@ -114,7 +122,10 @@ export function normalizeCast(list) {
     const key = `${ref}|${variant}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push(variant ? { ref, variant } : { ref });
+    const entry = variant ? { ref, variant } : { ref };
+    const weight = normalizeCastWeight(raw.weight);
+    if (weight !== undefined) entry.weight = weight;
+    out.push(entry);
   }
   return out;
 }

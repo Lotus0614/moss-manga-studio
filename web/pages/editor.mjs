@@ -908,6 +908,8 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
               mutate=${mutate}
               setSelection=${select}
               characters=${characters}
+              project=${currentProject}
+              config=${config}
               selection=${selection}
             />`}</div>
     </aside>

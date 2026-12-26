@@ -114,6 +114,7 @@ node manga.mjs character ref list
 - `look` 只写人物永久外貌，不要写衣服/裸体/内衣；基础图由代码自动拼 `completely nude`，变种图只拼基础 `look` + 变种 `look`
 - 变种没生成参考图时，页面渲染会**回退角色基础图**
 - 页面用 `cast` 配置本页角色和变种（网页右栏「本页角色」/ `page cast add`），独立于角色框；渲染时按 `cast` 自动带上对应参考图，没有参考图的角色按普通文本出图
+- 每张参考图的权重（`cast[].weight` 0–2）和本页 `fidelity`（0–1）可在网页右栏「本页角色」用滑块按页微调，不填跟随默认；CLI 用 `page cast weight --weight` 或 `page set --patch '{"fidelity":0.9}'`
 - 需要 SnapRef 工作流；`doctor` 里「人物参考：」显示未配置时，先按提示安装并导入 `snapref.json`（见 `INSTALL.md`）
 - 不想用参考图对比效果时：`node manga.mjs render --page 1 --no-ref`
 
