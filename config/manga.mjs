@@ -18,43 +18,14 @@ export const SHAPES = [
         phrase: 'rectangular panel',
     },
     {
-        value: 'slant-top',
-        label: '斜切上边',
-        phrase: 'panel with a slanted top edge',
+        value: 'slant',
+        label: '斜切',
+        phrase: 'panel with a slanted edge',
     },
     {
-        value: 'slant-side',
-        label: '斜切侧边',
-        phrase: 'panel with a slanted side edge',
-    },
-    {
-        value: 'bleed-top',
-        label: '出血·上',
-        phrase: 'panel bleeding off the top edge, no border',
-        bleed: true,
-    },
-    {
-        value: 'bleed-bottom',
-        label: '出血·下',
-        phrase: 'panel bleeding off the bottom edge, no border',
-        bleed: true,
-    },
-    {
-        value: 'bleed-left',
-        label: '出血·左',
-        phrase: 'panel bleeding off the left edge, no border',
-        bleed: true,
-    },
-    {
-        value: 'bleed-right',
-        label: '出血·右',
-        phrase: 'panel bleeding off the right edge, no border',
-        bleed: true,
-    },
-    {
-        value: 'bleed-all',
-        label: '满版',
-        phrase: 'full-bleed panel, no border',
+        value: 'bleed',
+        label: '出血',
+        phrase: 'panel bleeding off the edge of the page, no border',
         bleed: true,
     },
     {
@@ -76,7 +47,6 @@ export const FRAMES = [
         label: '无边',
         phrase: 'no border',
     },
-    { value: 'thick', label: '粗边', phrase: 'heavy black panel border' },
 ];
 
 /** 机位 / 景别 */
@@ -645,7 +615,8 @@ export const TYPES = [
                     { value: 'summary', label: '页面级' },
                 ],
                 default: 'summary',
-                hint: '当前：外貌拼进这一格；页面级：外貌进整页 summary（自动去重）。和「本页角色」互不影响。',
+                tooltip:
+                    '当前：外貌拼进这一格；页面级：外貌进整页 summary（自动去重）。和「本页角色」互不影响。',
             },
             ...BASE_FIELDS,
         ],
@@ -847,6 +818,13 @@ export function optionsOf(field, ctx) {
 /** 字段下面那行灰色提示（字符串或 (ctx) => 字符串，返回空串就不显示） */
 export function fieldHint(field, ctx) {
     const raw = field?.hint;
+    if (!raw) return '';
+    return String((typeof raw === 'function' ? raw(ctx || {}) : raw) || '');
+}
+
+/** 字段标签旁问号的悬停提示（字符串或 (ctx) => 字符串，返回空串就不显示） */
+export function fieldTooltip(field, ctx) {
+    const raw = field?.tooltip;
     if (!raw) return '';
     return String((typeof raw === 'function' ? raw(ctx || {}) : raw) || '');
 }

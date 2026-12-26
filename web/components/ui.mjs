@@ -164,13 +164,86 @@ export function paramLabel(name) {
   return name;
 }
 
+/** 字段标签旁的问号提示：悬停 / 聚焦时显示 antd 风格的小气泡 */
+export function HelpTip({ text, label = '字段说明' }) {
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState(null);
+  const triggerRef = useRef(null);
+  const bubbleRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) {
+      setPos(null);
+      return;
+    }
+    const place = () => {
+      const trigger = triggerRef.current;
+      const bubble = bubbleRef.current;
+      if (!trigger || !bubble) return;
+      const r = trigger.getBoundingClientRect();
+      const bw = bubble.offsetWidth;
+      const bh = bubble.offsetHeight;
+      const gap = 8;
+      const above = r.top >= bh + gap + 6;
+      const cx = r.left + r.width / 2;
+      const left = Math.max(8, Math.min(window.innerWidth - bw - 8, cx - bw / 2));
+      const top = above ? r.top - bh - gap : r.bottom + gap;
+      setPos({
+        left,
+        top,
+        placement: above ? 'top' : 'bottom',
+        arrow: Math.max(10, Math.min(bw - 10, cx - left)),
+      });
+    };
+    place();
+    const hide = () => setOpen(false);
+    window.addEventListener('resize', hide);
+    window.addEventListener('scroll', hide, true);
+    return () => {
+      window.removeEventListener('resize', hide);
+      window.removeEventListener('scroll', hide, true);
+    };
+  }, [open, text]);
+
+  return html`<span class="help-tip-wrap">
+    <button
+      type="button"
+      ref=${triggerRef}
+      class="help-tip"
+      aria-label=${label}
+      onMouseEnter=${() => setOpen(true)}
+      onMouseLeave=${() => setOpen(false)}
+      onFocus=${() => setOpen(true)}
+      onBlur=${() => setOpen(false)}
+      onClick=${(e) => e.preventDefault()}
+      onKeyDown=${(e) => {
+        if (e.key === 'Escape') setOpen(false);
+      }}
+    >
+      <${Icon} name="help" size=${13} />
+    </button>
+    ${open
+      ? html`<span
+          class="tooltip-bubble"
+          role="tooltip"
+          ref=${bubbleRef}
+          data-placement=${pos?.placement || 'top'}
+          style=${pos
+            ? `left:${pos.left}px;top:${pos.top}px;--tip-arrow:${pos.arrow}px`
+            : 'left:0;top:0;visibility:hidden'}
+        >${text}</span>`
+      : null}
+  </span>`;
+}
+
 /** 统一表单字段：label + 控件 + 可选说明 / 原始 key */
-export function FormField({ label, hint, keyName, class: className, children }) {
+export function FormField({ label, hint, tooltip, keyName, class: className, children }) {
   return html`<div class=${cls('field', className)}>
-    <label>
-      ${label}
+    <div class="field-label">
+      <span>${label}</span>
       ${keyName && keyName !== label ? html`<span class="param-key">${keyName}</span>` : null}
-    </label>
+      ${tooltip ? html`<${HelpTip} text=${tooltip} />` : null}
+    </div>
     ${children}
     ${hint ? html`<span class="hint">${hint}</span>` : null}
   </div>`;

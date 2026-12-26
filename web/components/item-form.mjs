@@ -2,9 +2,9 @@
 // 加一个新类型/新字段，这里自动多出对应控件。标了 advanced 的收进「高级选项」。
 
 import { html, cls } from '../lib.mjs';
-import { fieldsOf, itemType, optionsOf, fieldHint } from '../../config/manga.mjs';
+import { fieldsOf, itemType, optionsOf, fieldHint, fieldTooltip } from '../../config/manga.mjs';
 import AdvancedBox, { splitFields } from './advanced.mjs';
-import { Button, IconButton, Select } from './ui.mjs';
+import { Button, IconButton, Select, HelpTip } from './ui.mjs';
 
 const TYPE_LABEL = (key) => itemType(key)?.label || key;
 
@@ -13,8 +13,12 @@ export function Field({ field, value, onChange, characters, item }) {
   // 动态选项（角色、变种）要拿到当前这一格和项目角色表
   const ctx = { item, characters: characters || [] };
   const hint = fieldHint(field, ctx);
+  const tooltip = fieldTooltip(field, ctx);
   const hintNode = hint ? html`<span class="hint">${hint}</span>` : null;
-  const label = html`<label>${field.label}${field.required ? html`<span class="req">*</span>` : null}</label>`;
+  const label = html`<div class="field-label">
+    <span>${field.label}${field.required ? html`<span class="req">*</span>` : null}</span>
+    ${tooltip ? html`<${HelpTip} text=${tooltip} />` : null}
+  </div>`;
   const placeholder = field.placeholder || '';
 
   if (field.type === 'bool') {

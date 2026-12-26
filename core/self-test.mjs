@@ -9,7 +9,7 @@ import { createPage, createPanelItem, createBubbleItem, toMoss, fromMoss, normal
 import { validatePage } from './validate.mjs';
 import { decompile } from './decompile.mjs';
 import { fillGraph, scanTokens, MissingParam, describeWorkflow } from './placeholders.mjs';
-import { buildEditPrompt } from '../config/manga.mjs';
+import { SHAPES, FRAMES, buildEditPrompt } from '../config/manga.mjs';
 
 let passed = 0;
 const failures = [];
@@ -158,6 +158,22 @@ test('面板机位/形状/边框、气泡类型可以清空（""），清空后�
   page.items[0] = createPanelItem({ bbox: [8, 8, 760, 400], shape: '', frame: '', camera: 'close', desc: 'face' });
   const partial = compilePage(page).doc.items.find((i) => i.label === 'object');
   assert.equal(partial.caption, 'close-up, face');
+});
+
+test('面板形状只保留矩形/斜切/出血/圆形，边框去掉粗边', () => {
+  assert.deepEqual(SHAPES.map((s) => s.value), ['rect', 'slant', 'bleed', 'circle']);
+  assert.deepEqual(FRAMES.map((f) => f.value), ['border', 'none']);
+
+  const page = createPage({ size: SIZE });
+  page.items = [
+    createPanelItem({ bbox: [8, 8, 760, 400], shape: 'slant', frame: 'border', desc: 'fast turn' }),
+    createPanelItem({ bbox: [8, 420, 760, 800], shape: 'bleed', frame: 'border', desc: 'close face' }),
+  ];
+  const items = compilePage(page).doc.items.filter((i) => i.label === 'object');
+  assert.ok(items[0].caption.includes('panel with a slanted edge'), items[0].caption);
+  assert.ok(items[0].caption.includes('crisp black panel border'), items[0].caption);
+  assert.ok(items[1].caption.includes('panel bleeding off the edge of the page, no border'), items[1].caption);
+  assert.ok(!items[1].caption.includes('crisp black panel border'), '出血格不拼边框');
 });
 
 test('character 类型：角色提示词位置只分「当前 / 页面级」，和本页角色互相独立', () => {
@@ -400,6 +416,13 @@ test('编译产物能反编译回同一组坐标', () => {
 test('反编译能认出内心气泡与出血格', () => {
   const page = decompile(compiled.json, SIZE);
   assert.ok(page.items.some((it) => it.type === 'bubble' && it.kind === 'thought'));
+
+  const bleedPage = createPage({ size: SIZE });
+  bleedPage.items = [
+    createPanelItem({ bbox: [0, 0, 300, 400], shape: 'bleed', desc: 'a dark corridor' }),
+  ];
+  const back = decompile(compilePage(bleedPage).doc, SIZE);
+  assert.equal(back.items[0].shape, 'bleed');
 });
 
 // ---------------------------------------------------------------- 占位符

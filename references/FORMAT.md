@@ -195,8 +195,8 @@ node manga.mjs character list
 | 字段 | 值 |
 | --- | --- |
 | `bbox` | `[x1,y1,x2,y2]`，左上原点、绝对像素、整数 |
-| `shape` | `rect` 矩形 / `slant-top` 斜切上边 / `slant-side` 斜切侧边 / `bleed-top` `bleed-bottom` `bleed-left` `bleed-right` 出血 / `bleed-all` 满版 / `circle` 圆形。不写默认 `rect`；写 `""` 表示清空，不拼形状 |
-| `frame` | `border` 描边（默认）/ `none` 无边 / `thick` 粗边。**出血形状自动丢掉边框**，写了也没用；写 `""` 表示清空，不拼边框 |
+| `shape` | `rect` 矩形 / `slant` 斜切（方向由模型发挥）/ `bleed` 出血（方向由模型发挥）/ `circle` 圆形。不写默认 `rect`；写 `""` 表示清空，不拼形状 |
+| `frame` | `border` 描边（默认）/ `none` 无边。**出血形状自动丢掉边框**，写了也没用；写 `""` 表示清空，不拼边框 |
 | `camera` | `eye` 平视 / `high` 俯视 / `low` 仰视 / `wide` 全景 / `medium` 中景（默认）/ `close` 特写 / `xclose` 大特写 / `ots` 过肩 / `dutch` 荷兰角。写 `""` 表示清空，不拼机位 |
 | `desc` | 必填。这一格**看得见什么**，开头自己写 `PANEL 编号` |
 
@@ -215,7 +215,7 @@ PANEL TWO, the RIGHT panel of the middle row, to the RIGHT of PANEL THREE — cl
 - 编号怎么排、方位怎么描述、破框怎么写、两人同框怎么拆 → `TECHNIQUES.md`「编号与方位」
 - 特写格、双人框、并排格的对齐 → `TECHNIQUES.md`「多格页面的硬规则」和「排查」
 
-出血格（`bleed-*`）可以超出画布；其它形状超出只会被裁，并在 `compile` 时报警告。
+出血格（`bleed`）可以超出画布；其它形状超出只会被裁，并在 `compile` 时报警告。
 
 ---
 
@@ -466,6 +466,7 @@ export const CAMERAS = [
   `ctx` = `{ item, page, characters }`：角色下拉（`ref`）和变种下拉（`variant`）就是靠它
   按当前项目和当前格子动态拼选项的，所以它们只是普通 `enum`，没有专用字段类型
 - `hint`：字段下面那行灰字，字符串或 `(ctx) => 字符串`（返回空串就不显示）
+- `tooltip`：字段标签旁问号的悬停提示，字符串或 `(ctx) => 字符串`；适合放解释性说明，不占版面
 - `default`：新建 item 时的初值，枚举必须出现在 `options` 里；`bool` 不写 `default` 时按 `true` 算
 - `required`：右栏表单标星
 - `canvas: true`：这一项的值会出现在画布左上角的标签里

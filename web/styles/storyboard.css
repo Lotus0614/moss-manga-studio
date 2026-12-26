@@ -196,13 +196,19 @@ a { color: inherit; }
 .icon-btn:hover { border-color: var(--ink); background: var(--grey); }
 
 .field { display: flex; flex-direction: column; gap: 4px; }
-.field > label {
+.field > label, .field > .field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
   font-family: var(--mono);
   font-size: 9.5px;
   letter-spacing: 0.18em;
   color: var(--mid);
   text-transform: uppercase;
 }
+.req { color: var(--danger); }
 .input, .select, .textarea {
   border: 1px solid var(--edge);
   background: var(--paper);
@@ -1455,7 +1461,7 @@ body { background: var(--bg); }
   background-repeat: no-repeat, no-repeat;
   padding-right: 26px;
 }
-.field > label, .inspect .label {
+.field > label, .field > .field-label, .inspect .label {
   font-family: var(--sans);
   font-size: 11px;
   letter-spacing: 0;
@@ -1845,7 +1851,7 @@ label.icon-btn { cursor: pointer; }
 
 /* ---- 表单 / 标签 / 胶囊 ---- */
 .input, .select, .textarea { font-size: 13px; }
-.field > label, .inspect .label, .modal .label {
+.field > label, .field > .field-label, .inspect .label, .modal .label {
   font-size: 13px;
   font-weight: 500;
   color: var(--muted);
@@ -2071,7 +2077,7 @@ label.icon-btn { cursor: pointer; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.modal .field > label { color: var(--muted); }
+.modal .field > label, .modal .field > .field-label { color: var(--muted); }
 .modal .param-grid { gap: 12px 14px; }
 .modal .param-key { color: var(--muted); font-weight: 400; }
 .modal .fold { border-top-color: var(--line); }
@@ -2289,6 +2295,54 @@ label.icon-btn { cursor: pointer; }
 .cast-ref-col .ref-icon-row { display: flex; align-items: center; gap: 6px; width: 100%; }
 .cast-ref-col .ref-icon-row > * { flex: 1; width: auto; }
 .select-options { flex: 1; }
+
+/* ---- 字段问号提示（antd 风格气泡） ---- */
+.help-tip-wrap { display: inline-flex; align-items: center; flex: none; }
+.help-tip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--faint);
+  cursor: help;
+}
+.help-tip:hover,
+.help-tip:focus-visible { color: var(--muted); background: var(--surface-2); outline: none; }
+.tooltip-bubble {
+  position: fixed;
+  z-index: 300;
+  max-width: 260px;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  background: rgba(0, 0, 0, 0.86);
+  color: #fff;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.55;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+  text-align: left;
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+}
+.tooltip-bubble::after {
+  content: "";
+  position: absolute;
+  left: var(--tip-arrow, 50%);
+  width: 8px;
+  height: 8px;
+  background: inherit;
+  transform: translateX(-50%) rotate(45deg);
+}
+.tooltip-bubble[data-placement="top"]::after { bottom: -4px; }
+.tooltip-bubble[data-placement="bottom"]::after { top: -4px; }
 
 /* ================================================================
    P1：面板头 / 右栏角色 / 项目卡片 hover / 角色表紧凑化

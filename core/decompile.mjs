@@ -13,14 +13,9 @@ import {
 } from './manga-doc.mjs';
 
 const SHAPE_HINTS = [
-  [/full-bleed|covering the whole page/i, 'bleed-all'],
-  [/bleeding off the (top)/i, 'bleed-top'],
-  [/bleeding off the (bottom)/i, 'bleed-bottom'],
-  [/bleeding off the (left)/i, 'bleed-left'],
-  [/bleeding off the (right)/i, 'bleed-right'],
+  [/full-bleed|bleeding off|covering the whole page/i, 'bleed'],
   [/circular/i, 'circle'],
-  [/slanted top/i, 'slant-top'],
-  [/slanted side|angled slanted/i, 'slant-side'],
+  [/slanted|trapezoid/i, 'slant'],
 ];
 
 const BUBBLE_HINTS = [
@@ -84,6 +79,6 @@ function stripMeta(caption) {
   const m = caption.match(/This box contains only:\s*(.+)$/i);
   if (m) return m[1].replace(/\s*,\s*$/, '').trim();
   // 编译产物里若不是作者内容，就是「形状 + 边框 + 机位」这类套话，直接清空
-  if (/rectangular panel|trapezoid panel|panel bleeding|circular panel|panel border|no border/i.test(caption)) return '';
+  if (/rectangular panel|trapezoid panel|panel bleeding|slanted|circular panel|panel border|no border/i.test(caption)) return '';
   return caption.replace(/\s*,\s*$/, '').trim();
 }

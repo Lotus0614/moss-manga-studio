@@ -21,7 +21,6 @@
 - **贴合现实心理**：角色按自己的处境、性格和关系说话行事；口是心非、嘴硬、自我辩解都是常见且真实的反应。
 - **小吐槽与幽默**：允许角色内心吐槽、互相拆台、反差萌（例如表面冷淡、内心慌乱），让幽默服务于性格和情境，而不是压过因果逻辑。
 - **表情漫画化**：可以适度使用瞪圆眼、井字青筋、蒸汽、冷汗、O 型嘴、心形瞳等漫画符号强化情绪；夸张程度随场景的严肃或搞笑程度调整。
-- **画面密度与背景**：把详细环境留给交代地点或气氛的格子，其余人物格用简单背景或纯白；背景中不必要的人员和器材容易干扰主体，除非剧情需要。
 
 ---
 
@@ -69,12 +68,6 @@ CHARACTERS IN THIS PAGE (each one appears only inside its own box):
 - CHARACTER TWO - SOUTA: …
 <|/character_list|>
 ```
-
-要点：
-
-- `layout` 只写位置和内容，人物姿势、服装、表情留给对应的 `character` 项。
-- 不使用 `SETTING:` / `LAYOUT:` / `STORY:` 三段式前缀（旧格式）。
-- `summaryCaption` 保持为空；填写后 `layout`、角色表和文字锁都会失效。
 
 ### 简单示例
 
@@ -159,8 +152,8 @@ PANEL THREE, a small inset at the BOTTOM LEFT corner of PANEL ONE — the corrid
 | 形态 | 值 / 写法 | 作用 | 提示词示例 |
 | --- | --- | --- | --- |
 | 普通矩形 | `rect` | 叙事主力 | `rectangular panel with straight edges` |
-| 出血 | `bleed-top` `bleed-bottom` `bleed-left` `bleed-right` `bleed-all` | 冲击、满版、人物顶到纸边 | `panel bleeding off the edge of the page, no border` |
-| 斜切 | `slant-top` `slant-side` | 速度、错落 | `panel with a slanted top edge cutting diagonally` |
+| 出血 | `bleed` | 冲击、满版、人物顶到纸边 | `panel bleeding off the edge of the page, no border` |
+| 斜切 | `slant` | 速度、错落 | `panel with a slanted edge` |
 | 无边框 | `frame: none` | 画面自己分割，靠构图和留白分格 | `no border, artwork fills the panel edge to edge` |
 | 破框（人物越界） | 见下 | 突出人物、打破格线 | 见下 |
 | 人物 overlay | 人物不在任何格子中，直接压在所有格子上层 | 全页视觉中心 | `One LARGE figure of S is drawn ON TOP of the panels, overlapping their borders.` |
@@ -171,11 +164,21 @@ PANEL THREE, a small inset at the BOTTOM LEFT corner of PANEL ONE — the corrid
 - **不对称与错落**：横带、窄竖格、偏置分栏、斜切、出血可以打破规整感；一页里用几种元素即可，过多会显乱。
 - **结构变化**：相似的版式骨架连续多页使用容易显得单调，可以按情节和情绪更换结构（例如主格位置、分栏方向、横竖对比）。
 - **情绪匹配**：抒情、紧张或高潮场景可用大格、留白或满版；信息密集的对话段适合拆成多个中小格。
-- **留白**：空白也是版面的一部分，可用于放缓节奏或在顶部/角落放标题字（`native` 写标题文字，如 `Ornate stylized manga title logo in bold typography`）。
+
+### 标题与招牌：只给方向，不规定细节
+
+漫画标题、店铺招牌、海报字、logo 这类需要设计感的画面文字，**不要把字体、字号、字距、排版方式全部写死**——规定得越细，模型越容易把字画糊。给一句方向性的英文，让模型自由发挥设计即可：
+
+- `Ornate stylized japanese manga title logo in bold typography`
+- `charming hand-painted cafe signboard with decorative lettering`
+- `retro neon shop sign, clean stylized lettering`
 
 ### 出血
 
-出血格可以超出画布，人物或背景顶满边缘，是制造「一页一张大图」效果的主要手段；整页满版使用 `bleed-all`。
+出血格可以超出画布，人物或背景顶满边缘，是制造「一页一张大图」效果的主要手段；整页满版用 `bleed`。它和相邻格之间不必留死板的空隙：
+
+- `bbox` 可以稍微压过相邻格 12–40px，让大格「压」在小格上，版面更有层次。
+- 压过去的那一边要在 `desc` 里写明渐变，哪边需要渐变就写哪边，例如 `soft bottom gradient`、`soft left gradient`；只写 `gradient` 即可，不要指定颜色。
 
 ### 破框
 
@@ -206,7 +209,7 @@ PANEL THREE, a small inset at the BOTTOM LEFT corner of PANEL ONE — the corrid
 - 尺寸不要太小气：约 256×350 起较清晰，可以更大；嵌格同样可以放台词气泡，跟普通格一样。
 
 ```jsonc
-{ "type": "panel", "id": "pn_inset", "bbox": [624, 120, 880, 520], "frame": "thick",
+{ "type": "panel", "id": "pn_inset", "bbox": [624, 120, 880, 520], "frame": "border",
   "desc": "PANEL TWO, a small inset panel lying on top of PANEL ONE at its upper right, framed by a thin black border." }
 ```
 
@@ -225,7 +228,6 @@ the SECOND view is a close-up on her hands holding the object, no face in it.
 ### 构图：人物与背景
 
 - **人物占比**：主格中人物占画面比例较高（约 70–90%）时更有冲击力，镜头贴近脸、上半身或局部；全身远中景更适合交代地点或关系。
-- **背景留白**：人物格使用 `PLAIN WHITE BACKGROUND with no background detail at all` 或简单背景，可把注意力留给角色；环境细节集中在少数格中交代。
 - **镜头**：
 
 | 情形 | 写法 |
@@ -244,14 +246,21 @@ the SECOND view is a close-up on her hands holding the object, no face in it.
 | 摇晃、不稳 | `dutch angle` |
 | 逆光剪影 | `backlighting`、`see-through silhouette` |
 
+### 背景分层：完整环境只留给少数格
+
+不必每个分格都画复杂背景。**一页里挑少数几个真正需要环境的格子**写完整背景就够了——交代地点、用背景渲染情绪或气氛（如温馨、紧张、孤寂）、背景特写都可以；如果每一格都要求同一套复杂背景，模型反而容易画花，或者前后对不上。
+
+- **多个格子都要画背景**：在提示词里把要出现的背景元素写明确，并注明各格保持一致，例如 `the same cream sofa and large window, consistent room layout across PANEL ONE and PANEL TWO`。
+- **其余人物格不画远处背景**：直接用一句简单背景描述，把背景交给模型自由发挥。
+- **只画人物和必要的近景物体**：角色坐在椅子/沙发上、从包里或抽屉里拿东西时，只画角色加上那把椅子、那个包或抽屉等必要物体。
+- **纯白也可以**：需要完全突出角色或做夸张反应时，写成 `PLAIN WHITE BACKGROUND with no background detail at all`。
+
 ### 多格页面的实用经验
 
 - **局部特写用 `native`**：眼睛、嘴唇、手、衣褶等放大格写成 `native`（`label: text` 或 `label: object`），`caption` 以 `Extreme close-up inset showing ONLY the …` 开头，可避免被当成「要画一个人」而多出人物。
 - **同格双人拆两个 `character` 框**：两个 `bbox` 的 X 之间留约 30–140px 空档，`desc` 写 `standing far apart on opposite ends of the panel`，比挤在一个框里更可控。
 - **并排小格对齐上边界**：左右并列的两格让 `bbox` 的 `y1` 取同一值，可减少其中一格的人物跨进邻格。
 - **小格用半身景别**：小格写 `waist-up medium shot` 或 `thigh-up medium shot` 比 `full body` 更稳定，后者容易被压成四头身。
-
----
 
 ---
 
