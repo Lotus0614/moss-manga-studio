@@ -37,7 +37,6 @@ import {
   removePage,
   changes,
   ack,
-  currentRev,
   readJournal,
 } from './lib/archive.mjs';
 import { listWorkflows, readWorkflow, saveWorkflow, checkWorkflow } from './lib/workflow.mjs';
@@ -892,8 +891,8 @@ async function cmdPage() {
     return out(
       { ok: true, pages },
       table(
-        pages.map((p) => [p.index, p.id, p.title || '—', p.items, p.rev]),
-        ['页', 'id', '标题', '项', 'rev']
+        pages.map((p) => [p.index, p.id, p.title || '—', p.items]),
+        ['页', 'id', '标题', '项']
       )
     );
   }
@@ -919,8 +918,8 @@ async function cmdPage() {
     }
     const saved = await savePage(DIR, project.slug, next, { actor: 'cli' });
     return out(
-      { ok: true, page: saved.page, rev: saved.rev, ops: saved.ops },
-      saved.ops.length ? `已保存第 ${page.index} 页（rev ${saved.rev}）\n${saved.ops.map((o) => `  ${describeOp(o)}`).join('\n')}` : '没有变化'
+      { ok: true, page: saved.page, ops: saved.ops },
+      saved.ops.length ? `已保存第 ${page.index} 页\n${saved.ops.map((o) => `  ${describeOp(o)}`).join('\n')}` : '没有变化'
     );
   }
 
@@ -962,8 +961,8 @@ async function cmdPage() {
       const nextCast = normalizeCast([...cast, entry]);
       const saved = await savePage(DIR, project.slug, { ...page, cast: nextCast }, { actor: 'cli' });
       return out(
-        { ok: true, cast: saved.page.cast, page: saved.page, rev: saved.rev },
-        `已把「${ref}」${variant ? `（${variant}）` : ''}加入第 ${page.index} 页的本页角色（rev ${saved.rev}）`
+        { ok: true, cast: saved.page.cast, page: saved.page },
+        `已把「${ref}」${variant ? `（${variant}）` : ''}加入第 ${page.index} 页的本页角色`
       );
     }
     if (sub === 'weight') {
@@ -986,10 +985,10 @@ async function cmdPage() {
       });
       const saved = await savePage(DIR, project.slug, { ...page, cast: nextCast }, { actor: 'cli' });
       return out(
-        { ok: true, cast: saved.page.cast, page: saved.page, rev: saved.rev },
+        { ok: true, cast: saved.page.cast, page: saved.page },
         weight === undefined
-          ? `已恢复「${ref}」在第 ${page.index} 页的默认权重（rev ${saved.rev}）`
-          : `已把「${ref}」在第 ${page.index} 页的权重设为 ${weight}（rev ${saved.rev}）`
+          ? `已恢复「${ref}」在第 ${page.index} 页的默认权重`
+          : `已把「${ref}」在第 ${page.index} 页的权重设为 ${weight}`
       );
     }
     if (sub === 'remove') {
@@ -997,8 +996,8 @@ async function cmdPage() {
       if (nextCast.length === cast.length) fail(`第 ${page.index} 页的本页角色里没有「${ref}」`);
       const saved = await savePage(DIR, project.slug, { ...page, cast: nextCast }, { actor: 'cli' });
       return out(
-        { ok: true, cast: saved.page.cast, page: saved.page, rev: saved.rev },
-        `已从第 ${page.index} 页的本页角色移除「${ref}」（rev ${saved.rev}）`
+        { ok: true, cast: saved.page.cast, page: saved.page },
+        `已从第 ${page.index} 页的本页角色移除「${ref}」`
       );
     }
     fail('用法：manga page cast list|add|remove|weight --page N [--ref ID] [--variant V] [--weight W]');
@@ -1048,8 +1047,8 @@ async function cmdPage() {
       : '\n还没有 desc：这一格不会出图，补上「CHARACTER ONE - 名字, inside PANEL ONE only, 姿势」才会进提示词';
     const picked = variant && !wanted ? `，默认用了第一个变种 ${variant}` : '';
     return out(
-      { ok: true, item, page: saved.page, rev: saved.rev },
-      `已把「${ref}」加到第 ${page.index} 页（${item.id}，rev ${saved.rev}）${picked}，拖到想要的位置即可${hint}`,
+      { ok: true, item, page: saved.page },
+      `已把「${ref}」加到第 ${page.index} 页（${item.id}）${picked}，拖到想要的位置即可${hint}`,
     );
   }
 
@@ -1266,7 +1265,7 @@ async function cmdEdit() {
 }
 
 async function cmdChanges() {
-  const since = flags.since !== undefined ? Number(flags.since) : undefined;
+  const since = flags.since !== undefined ? String(flags.since) : undefined;
   const result = await changes(DIR, since);
   // 给每页补上当前校验提醒数，省得 Agent 再跑一次 compile
   for (const group of result.pages) {
@@ -1284,7 +1283,7 @@ async function cmdChanges() {
 
 async function cmdAck() {
   const result = await ack(DIR);
-  out({ ok: true, ...result }, `已确认，ackedRev = ${result.ackedRev}`);
+  out({ ok: true, ...result }, `已确认，ackedAt = ${result.ackedAt}`);
 }
 
 async function cmdServe() {

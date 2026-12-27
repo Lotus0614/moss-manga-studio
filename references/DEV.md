@@ -42,8 +42,8 @@ config/
   workflows/              ComfyUI 工作流（本机生成）：default.json / snapref.json / edit.json
 
 data/                     存档（.gitignore）
-  state.json              { rev, ackedRev, updatedAt }
-  journal.jsonl           每次页面保存追加的语义 diff 记录
+  state.json              { ackedAt, updatedAt }
+  journal.jsonl           每次页面保存追加的语义 diff 记录（带 at 时间戳）
   server.json             server.mjs 启动时写，CLI 播报器用它找服务
   server.pid              manga serve 写
   projects/<slug>/
@@ -158,10 +158,10 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 
 ### 2.5 存档、版本、变更
 
-- 存档读写集中在 `scripts/lib/archive.mjs`。每次 `savePage()`：归一化 → 有差异时 `rev = state.rev + 1` → 写 `pages/pNN.json` → 写 `state.json` → 追写 `journal.jsonl`（`diffPage()` 生成的语义 ops）。
+- 存档读写集中在 `scripts/lib/archive.mjs`。每次 `savePage()`：归一化 → 有差异时写 `pages/pNN.json` → 追写 `journal.jsonl`（`at` 时间戳 + `diffPage()` 生成的语义 ops）；没有差异不写。
 - 读取页面时 `--page 3` 与 `--page p03` 都解析到同一页；文件名固定 `pNN.json`，页序存在 `project.pages`。
 - 版本：`versions.json` 存 `{ currentByPage, items }`；`addVersion()` 追加 `vNNN` 并把该页当前版切到新版本；`setCurrentVersion()` 只切采用版本，不改图。`versions/<id>.json` 保存可复盘的提示词快照（渲染 `promptJson`，修图 `editPrompt` + `prompt`，以及 `snapref` 快照）。
-- `changes()` 按 `since`（默认 `ackedRev`）聚合 journal；`ack()` 把 `ackedRev` 推到当前 `rev`。网页「变更」页签用的就是它。
+- `changes()` 按 `since`（ISO 时间，默认 `state.json` 的 `ackedAt`）聚合 journal；`ack()` 把 `ackedAt` 推到 journal 最新一条的时间。网页「变更」页签用的就是它。
 - 图片：`saveImage()` 按内容 sha256 命名，通过 `/media/<slug>/<file>` 访问，同内容不重复写。
 
 ### 2.6 服务器、任务与实时刷新
@@ -173,7 +173,7 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
   - 状态与同步：`/api/changes`、`/api/ack`、`/api/tasks`（`/api/jobs` 别名）、`/api/tasks/external`（CLI 播报）、`/api/revision`（存档指纹）、`/api/stream`（SSE）。
   - 静态资源：`web/`、`/media/<slug>/<file>`、`/config/*`、`/core/*`（后两者把 config 与 core 模块直接供给浏览器 import）。
 - 任务队列：`scripts/lib/tasks.mjs` 单并发。网页的生成 / 修图在服务器入队执行；CLI 的 `render` / `edit` 通过 `scripts/lib/reporter.mjs` 向 `/api/tasks/external` 播报 `start` / `beat` / `done` / `fail`（服务器不可达时静默跳过）；文件监听会把新出现的版本补成 `source: 'agent'` 的完成任务。
-- 实时刷新：`server.mjs` 递归监听存档（去抖 300ms），变化时通过 SSE 推 `archive`；`web/tasks.mjs` 接收 `snapshot` / `task` / `archive` / `resync` 事件；`web/realtime.mjs` 的 `useLivePage` 综合 task 事件、archive 事件（比较 rev 与 mtime）、断线重连和每 5 秒的 `/api/revision` 轮询，避开用户正在编辑或保存的页面，保存完成后补拉。
+- 实时刷新：`server.mjs` 递归监听存档（去抖 300ms），变化时通过 SSE 推 `archive`；`web/tasks.mjs` 接收 `snapshot` / `task` / `archive` / `resync` 事件；`web/realtime.mjs` 的 `useLivePage` 综合 task 事件、archive 事件（比较页面 `mtime`）、断线重连和每 5 秒的 `/api/revision` 轮询，避开用户正在编辑或保存的页面，保存完成后补拉。
 - 编辑器自动保存：`mutate()` 后 600ms 防抖 `PUT` 整页（`replaceItems: true`）；Canvas 拖拽过程中只更新局部 bbox，松手保存。网页直接 import `config/manga.mjs` 与 `core/*` 本地计算编译预览；改后端模块或 `config/manga.mjs` 后重启预览服务，改纯前端静态文件刷新页面即可。
 
 ### 2.7 网页结构
@@ -202,7 +202,7 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 | ComfyUI 请求、上传、进度的 WebSocket | `scripts/lib/comfy.mjs` | 端点：`system_stats` / `object_info` / `prompt` / `history` / `view` / `upload/image` / `ws` |
 | 渲染流水线 | `scripts/lib/render.mjs` | 编译 → 选工作流 → 参考图计划 → 填参 → 上传 → 出图 → 存版本 |
 | 修图流水线与标记提示词 | `scripts/lib/edit.mjs` + `config/manga.mjs` 的 `EDIT` | 工作流、基准版、涂鸦合成、`{{prompt}}` / `{{image}}` / `{{seed}}` |
-| 存档读写、版本、图片、journal、`rev` / `ack` | `scripts/lib/archive.mjs`、`scripts/lib/diff.mjs` | 所有写入都走这里，CLI 与服务器共用 |
+| 存档读写、版本、图片、journal / `ack` | `scripts/lib/archive.mjs`、`scripts/lib/diff.mjs` | 所有写入都走这里，CLI 与服务器共用 |
 | CLI 命令、参数、输出 | `scripts/manga.mjs`、`scripts/lib/format.mjs` | 文档同步 `references/CLI.md`、`AGENTS.md` |
 | 服务器 API / SSE / 静态托管 / 存档监听 | `server.mjs` | 静态文件在 `web/`；`/config`、`/core` 映射到仓库目录 |
 | 网页路由与整体布局 | `web/app.mjs`、`web/pages/*.mjs` | 编辑页逻辑集中在 `web/pages/editor.mjs` |
@@ -262,7 +262,7 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 
 ### 4.7 改存档或版本逻辑
 
-- 存档格式的事实来源是 `scripts/lib/archive.mjs`（文件布局、目录命名、rev/journal）与 `core/manga-doc.mjs`（页面对象形状）。
+- 存档格式的事实来源是 `scripts/lib/archive.mjs`（文件布局、目录命名、journal / ack）与 `core/manga-doc.mjs`（页面对象形状）。
 - 旧数据必须能在 `normalizePage()` / `normalizeItem()` 里读进来；破坏性格式变更时提升 `SCHEMA_VERSION` 并写迁移分支，同时更新 `references/FORMAT.md` 与 `core/self-test.mjs`。
 - 版本记录里的字段由 `scripts/lib/render.mjs` / `edit.mjs` 组装，`archive.mjs` 的 `addVersion()` 落盘；改字段时同步 `web/components/workbench.mjs`（历史展示）与 `server.mjs` 的页面 GET 返回。
 
@@ -280,14 +280,14 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 | --- | --- | --- |
 | Project | `data/projects/<slug>/project.json` | `id`、`slug`、`name`、`size`、`canvas`、`defaults{style,vertical}`、`useRefs`、`params?`、`characters[]`、`pages[]`、`createdAt` |
 | Character | `project.characters[]` | `id`、`name`、`look`、`note?`、`ref?`、`variants[{id,name,look,note?,ref?}]`；参考图元数据 `{file, source, seed?, workflow?, weight?, note?, createdAt?}` |
-| Page | `pages/pNN.json` | `id`、`index`、`title`、`rev`、`version`、`size`、`style`、`vertical`、`scene`、`note`、`summaryMeta`、`summaryCaption`、`fidelity?`、`cast[{ref,variant?,weight?}]`、`items[]` |
+| Page | `pages/pNN.json` | `id`、`index`、`title`、`version`、`size`、`style`、`vertical`、`scene`、`note`、`summaryMeta`、`summaryCaption`、`fidelity?`、`cast[{ref,variant?,weight?}]`、`items[]` |
 | Panel item | `page.items[]` | `type: 'panel'`、`bbox`、`shape`、`frame`、`camera`、`desc` + 公共字段 |
 | Character item | `page.items[]` | `type: 'character'`、`bbox`、`ref`、`variant?`、`desc`、`castAt: 'summary' \| 'item'` + 公共字段 |
 | Bubble item | `page.items[]` | `type: 'bubble'`、`bbox`、`kind`、`text`、`desc`、`vertical?`（内部还保留 `size` 字号）+ 公共字段 |
 | Native item | `page.items[]` | `type: 'native'`、`bbox`、`label: 'object' \| 'character' \| 'text'`、`text?`、`caption?` + 公共字段 |
 | 公共 item 字段 | 所有 item | `id`、`note?`、`caption?`、`tags?`、`palette?` |
 | Version | `versions.json` 的 `items[]` | `id: 'vNNN'`、`at`、`kind: 'render' \| 'edit'`、`page`、`pageIndex`、`image`、`file`、`hash`、`seed`、`width`、`height`、`params`、`workflow`、`ms`、`snapref?`；修图另有 `base`、`editPrompt`、`prompt`、`overlay?`、`marks?` |
-| Journal entry | `journal.jsonl` 每行 | `rev`、`at`、`actor`、`project`、`page`、`index`、`ops[]`（`create` / `add` / `remove` / `bbox` / `text` / `field` / `page`） |
+| Journal entry | `journal.jsonl` 每行 | `at`、`actor`、`project`、`page`、`index`、`ops[]`（`create` / `add` / `remove` / `bbox` / `text` / `field` / `page`） |
 
 ## 6. 测试与自检
 

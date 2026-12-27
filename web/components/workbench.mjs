@@ -129,14 +129,14 @@ export function ChangesPanel({ changes, onReload, onAck }) {
   if (!changes) return html`<div class="hint">读取中… <button class="btn sm ghost" onClick=${onReload}>刷新</button></div>`;
   if (!changes.pages.length) {
     return html`<div class="row">
-      <span class="hint">自 rev ${changes.since} 以来没有改动（当前 rev ${changes.to}）。</span>
+      <span class="hint">${changes.since ? `自 ${formatTime(changes.since)} 以来没有改动。` : '还没有改动。'}</span>
       <div class="spacer"></div>
       <button class="btn sm ghost" onClick=${onReload}>刷新</button>
     </div>`;
   }
   return html`<div class="col" style="gap:8px">
     <div class="row">
-      <span class="mono small muted">rev ${changes.since} → ${changes.to}</span>
+      <span class="mono small muted">${changes.since ? `自 ${formatTime(changes.since)} 以来` : '全部改动'}${changes.to ? ` · 最新 ${formatTime(changes.to)}` : ''}</span>
       <div class="spacer"></div>
       <button class="btn sm ghost" onClick=${onReload}>刷新</button>
       <button class="btn sm" onClick=${onAck}>确认已查看</button>

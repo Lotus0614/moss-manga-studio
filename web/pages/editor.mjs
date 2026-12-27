@@ -99,7 +99,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
   const saveTimer = useRef(null);
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
-  // 页面文件的 mtime：直接改 JSON 时 rev 不变，靠它判断「是不是新的」
+  // 页面文件的 mtime：判断存档里这一页是不是被外部改过
   const pageMtimeRef = useRef(0);
   const createdFirst = useRef(false);
   const history = useRef([]);
@@ -125,7 +125,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
     list.scrollTop += box.top - outer.top - (outer.height - box.height) / 2;
   }, [page?.id, pages.length]);
 
-  // Agent / CLI 改完存档后自动跟上：先比 rev，本地有未保存改动就等保存完再拉
+  // Agent / CLI 改完存档后自动跟上：比页面 mtime，本地有未保存改动就等保存完再拉
   const flushLive = useLivePage({
     projectId,
     pageId,
@@ -426,7 +426,6 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
       pageRef.current = saved;
       pageMtimeRef.current = Number(saved.mtime || pageMtimeRef.current || 0);
       dirtyRef.current = false;
-      setPage((prev) => (prev && prev.id === saved.id ? { ...prev, rev: saved.rev } : prev));
       refreshPages();
     } catch (err) {
       toast(err.message, 'bad');
@@ -740,7 +739,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
           placeholder=${`第 ${page.index} 页`}
           onInput=${(e) => mutate({ title: e.currentTarget.value })}
         />
-        <span class="meta">${page.size[0]}×${page.size[1]} · ${page.items.length} 项 · rev ${page.rev}</span>
+        <span class="meta">${page.size[0]}×${page.size[1]} · ${page.items.length} 项</span>
         ${errors.length
           ? html`<span class="tag bad">${errors.length} 个错误</span>`
           : warns.length

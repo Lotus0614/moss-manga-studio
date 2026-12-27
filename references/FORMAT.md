@@ -127,7 +127,6 @@ node manga.mjs character list
     "id": "p01",
     "index": 1,
     "title": "车厢",
-    "rev": 7,
     "version": 2,          // 存档格式版本，v2 起「画面描述」叫 desc
     "size": [896, 1152],   // 本页画布，16 的倍数
     "style": "mono",       // mono | color | sketch | real | 3d
@@ -409,7 +408,7 @@ text 项可以用它标文字性质（`ui_text`、`calligraphy`）。只标「�
 
 ## 13. journal.jsonl
 
-每次写入一行，`rev` 单调递增；网页「变更」页签就是按页聚合这些操作。
+每次页面保存有改动时追加一行，带 `at` 时间戳（`state.json` 的 `ackedAt` 记录网页「变更」页签上次确认的时间）。网页「变更」页签按页聚合这些操作。
 `op` 取值：`create` `add` `remove` `bbox` `text` `field` `page`。
 
 ---

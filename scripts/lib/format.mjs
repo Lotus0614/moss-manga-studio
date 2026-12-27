@@ -4,7 +4,7 @@ const TYPE_LABEL = { panel: '格', bubble: '字', native: '原生' };
 
 export function pageOutline(page) {
   const lines = [];
-  lines.push(`第 ${page.index} 页${page.title ? ` · ${page.title}` : ''}  ${page.size[0]}×${page.size[1]}  rev ${page.rev}`);
+  lines.push(`第 ${page.index} 页${page.title ? ` · ${page.title}` : ''}  ${page.size[0]}×${page.size[1]}`);
   lines.push(`画风 ${page.style} · 文字${page.vertical ? '竖排' : '横排'}${page.scene ? ` · 场景 ${page.scene}` : ''}`);
   if (page.cast?.length) {
     lines.push(`本页角色 ${page.cast.map((entry) => `${entry.ref}${entry.variant ? `/${entry.variant}` : ''}`).join('、')}`);
@@ -55,8 +55,8 @@ export function table(rows, headers) {
 }
 
 export function diffText(result) {
-  if (!result.pages.length) return `自 rev ${result.since} 以来没有改动（当前 rev ${result.to}）`;
-  const lines = [`变更：rev ${result.since} → ${result.to}`];
+  if (!result.pages.length) return result.since ? `自 ${result.since} 以来没有改动` : '还没有改动';
+  const lines = [`变更：${result.since ? `自 ${result.since} 以来` : '全部'}${result.to ? `（最新 ${result.to}）` : ''}`];
   for (const group of result.pages) {
     lines.push(`\n第 ${group.index ?? '?'} 页 ${group.page}（${group.project}）`);
     for (const op of group.ops) lines.push(`  ${describe(op)}`);

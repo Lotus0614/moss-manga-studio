@@ -8,7 +8,7 @@
 //                             images/<sha256>.<ext>
 //   <archive>/workflows/*.json
 //
-// 每次写入都会：rev+1 → 落页面 → 写 state → 追加 journal（含语义 ops）。
+// 每次保存都会：落页面 → 追加 journal（含语义 ops 与时间戳）。
 
 import { mkdir, readdir, rm, appendFile, stat, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -20,11 +20,23 @@ import { diffPage } from './diff.mjs';
 const statePath = (dir) => join(dir, 'state.json');
 
 export function defaultState() {
-  return { rev: 0, ackedRev: 0, updatedAt: now() };
+  return { ackedAt: '', updatedAt: now() };
 }
 
 export async function readState(dir) {
-  return (await readJson(statePath(dir), null)) || defaultState();
+  const raw = await readJson(statePath(dir), null);
+  if (!raw) return defaultState();
+  if (typeof raw.ackedAt === 'string') {
+    return { ackedAt: raw.ackedAt, updatedAt: raw.updatedAt || now() };
+  }
+  // 旧存档只记了 ackedRev：从 journal 里找对应时间，作为新的确认游标
+  let ackedAt = '';
+  if (Number.isFinite(Number(raw.ackedRev))) {
+    const entries = await readJournal(dir);
+    const hit = entries.filter((entry) => Number.isFinite(Number(entry.rev)) && Number(entry.rev) <= Number(raw.ackedRev)).at(-1);
+    ackedAt = hit?.at || '';
+  }
+  return { ackedAt, updatedAt: raw.updatedAt || now() };
 }
 
 export async function writeState(dir, state) {
@@ -126,7 +138,6 @@ export async function listPages(dir, slug) {
       id: page.id,
       index: page.index,
       title: page.title,
-      rev: page.rev,
       panels: page.items.filter((it) => it.type === 'panel').length,
       bubbles: page.items.filter((it) => it.type === 'bubble').length,
       items: page.items.length,
@@ -198,8 +209,8 @@ export async function createPage(dir, slug, { title = '', size, items } = {}) {
 }
 
 /**
- * 保存页面：算 rev、写文件、记 journal。
- * @returns {{page:object, rev:number, ops:Array}}
+ * 保存页面：有改动时写文件、记 journal。
+ * @returns {{page:object, ops:Array}}
  */
 export async function savePage(dir, slug, page, { actor = 'cli' } = {}) {
   const before = await readJson(join(pagesDir(dir, slug), `${page.id}.json`), null);
@@ -208,28 +219,23 @@ export async function savePage(dir, slug, page, { actor = 'cli' } = {}) {
 }
 
 async function writePageFile(dir, slug, page, { actor = 'cli', before = null, op = null } = {}) {
-  const state = await readState(dir);
   const normalized = normalizePage(page);
   const ops = before ? diffPage(normalizePage(before), normalized) : op ? [{ op, target: 'page', index: normalized.index }] : [];
 
   if (before && ops.length === 0) {
-    return { page: normalized, rev: state.rev, ops: [] };
+    return { page: normalized, ops: [] };
   }
 
-  const rev = state.rev + 1;
-  const next = { ...normalized, rev };
-  await writeJson(join(pagesDir(dir, slug), `${next.id}.json`), next);
-  await writeState(dir, { ...state, rev });
+  await writeJson(join(pagesDir(dir, slug), `${normalized.id}.json`), normalized);
   await appendJournal(dir, {
-    rev,
-    at: now(),
+    at: nextJournalTime(),
     actor,
     project: slug,
-    page: next.id,
-    index: next.index,
+    page: normalized.id,
+    index: normalized.index,
     ops,
   });
-  return { page: next, rev, ops };
+  return { page: normalized, ops };
 }
 
 export async function removePage(dir, slug, ref) {
@@ -239,11 +245,8 @@ export async function removePage(dir, slug, ref) {
   const project = await getProject(dir, slug);
   project.pages = project.pages.filter((id) => id !== pageId);
   await saveProject(dir, project);
-  const state = await readState(dir);
-  const rev = state.rev + 1;
-  await writeState(dir, { ...state, rev });
-  await appendJournal(dir, { rev, at: now(), actor: 'cli', project: slug, page: pageId, index: null, ops: [{ op: 'remove', target: 'page' }] });
-  return { pageId, rev };
+  await appendJournal(dir, { at: nextJournalTime(), actor: 'cli', project: slug, page: pageId, index: null, ops: [{ op: 'remove', target: 'page' }] });
+  return { pageId };
 }
 
 /** 重排页序：传入页面 id 或序号的数组 */
@@ -352,6 +355,14 @@ export async function imageBytes(dir, slug, file) {
 // ---------------------------------------------------------------- 变更日志
 
 const MAX_JOURNAL_BYTES = 512 * 1024;
+let lastJournalMs = 0;
+
+/** 同一进程内保证 journal 时间戳严格递增，作为「变更」页签的确认游标 */
+function nextJournalTime() {
+  const ms = Date.now();
+  lastJournalMs = ms > lastJournalMs ? ms : lastJournalMs + 1;
+  return new Date(lastJournalMs).toISOString();
+}
 
 async function appendJournal(dir, entry) {
   const file = journalFile(dir);
@@ -388,13 +399,14 @@ export async function readJournal(dir) {
 }
 
 /**
- * 自 since 版本之后的所有变更，按页面聚合。
- * @param {number} [since] 默认用 state.ackedRev
+ * 自 since 时间之后的所有变更，按页面聚合。
+ * @param {string} [since] ISO 时间；默认用 state.ackedAt
  */
 export async function changes(dir, since) {
   const state = await readState(dir);
-  const from = Number.isFinite(Number(since)) ? Number(since) : state.ackedRev;
-  const entries = (await readJournal(dir)).filter((e) => e.rev > from);
+  const from = typeof since === 'string' && since ? since : state.ackedAt || '';
+  const all = await readJournal(dir);
+  const entries = all.filter((entry) => !from || String(entry.at || '') > from);
   const groups = new Map();
   for (const entry of entries) {
     const key = `${entry.project}/${entry.page}`;
@@ -402,31 +414,26 @@ export async function changes(dir, since) {
       project: entry.project,
       page: entry.page,
       index: entry.index,
-      rev: 0,
       ops: [],
     };
     group.ops.push(...(entry.ops || []));
-    group.rev = Math.max(group.rev, entry.rev);
     if (entry.index) group.index = entry.index;
     groups.set(key, group);
   }
   return {
     since: from,
-    to: state.rev,
-    acked: state.ackedRev,
+    to: all.at(-1)?.at || from,
     pages: [...groups.values()].sort((a, b) => (a.index || 0) - (b.index || 0)),
   };
 }
 
-/** 确认已同步：把 ackedRev 推到当前 rev */
+/** 确认已同步：把确认时间推到 journal 最新一条 */
 export async function ack(dir) {
   const state = await readState(dir);
-  await writeState(dir, { ...state, ackedRev: state.rev });
-  return { ackedRev: state.rev };
-}
-
-export async function currentRev(dir) {
-  return (await readState(dir)).rev;
+  const entries = await readJournal(dir);
+  const ackedAt = entries.at(-1)?.at || state.ackedAt || now();
+  await writeState(dir, { ...state, ackedAt });
+  return { ackedAt };
 }
 
 export { pageSize };

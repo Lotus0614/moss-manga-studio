@@ -2,12 +2,13 @@
 //
 // 四个来源，一个 pending，一个 flush：
 //   1. task 事件（权威）   —— 出图完成带 versionId，不依赖文件系统，最快也最可靠
-//   2. archive 事件        —— Agent 直接改页面 JSON（rev/mtime 比较）
+//   2. archive 事件        —— Agent 直接改页面 JSON（mtime 比较）
 //   3. resync / 重连       —— 服务器文件监听器重建、SSE 断过，整体重拉
 //   4. /api/revision 轮询  —— 兜底，防 fs.watch 漏事件
 //
 // 为什么之前会「有时候不刷新」：pending 一旦被 dirty/saving 挡住，只等下一次保存来冲；
 // 用户不再编辑就永远挂着。现在除了保存后冲一次，还挂 1 秒的重试定时器。
+// 页面是否更新靠页面文件的 mtime 判断（CLI / 网页保存 / 直接改 JSON 都会更新 mtime）。
 
 import { api, useEffect, useRef } from './lib.mjs';
 import { onArchive, onResync, onTask, useTasks } from './tasks.mjs';
@@ -102,10 +103,8 @@ export function useLivePage(options) {
       const current = optionsRef.current.pageRef?.current;
       const pageHit = items.find((item) => item.kind === 'page' && item.page === current?.id);
       if (pageHit) {
-        // rev 覆盖「走 savePage 的写」；mtime 覆盖「直接改 JSON」（rev 不变）
-        const newerRev = Number(pageHit.rev || 0) > Number(current?.rev || 0);
         const newerMtime = Number(pageHit.mtime || 0) > Number(optionsRef.current.mtimeRef?.current || 0);
-        if (newerRev || newerMtime) pending.current.page = true;
+        if (newerMtime) pending.current.page = true;
       }
       if (items.some((item) => item.kind === 'versions' || item.kind === 'image')) pending.current.versions = true;
       if (items.some((item) => item.kind === 'project')) pending.current.project = true;

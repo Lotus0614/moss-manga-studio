@@ -13,7 +13,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { EventEmitter } from 'node:events';
 
 import { resolveConfigDir, resolveArchiveDir, ensureConfig, readConfig, writeConfig } from './scripts/lib/config.mjs';
-import { ensureArchive, readState } from './scripts/lib/archive.mjs';
+import { ensureArchive } from './scripts/lib/archive.mjs';
 import {
   listProjects,
   getProject,
@@ -67,7 +67,7 @@ const tasks = createTasks({ emit: (type, task) => bus.emit(type, task) });
 // CLI / Agent 直接改存档（写页面 JSON、出图）不会经过服务器，这里盯着目录，
 // 变了就通过 SSE 推给网页，省得手动刷新。
 //
-// 判断「要不要刷新」靠 rev / 版本号比较，不靠时间窗：
+// 判断「要不要刷新」靠页面文件 mtime 比较，不靠时间窗：
 // 时间窗会漏事件（网页刚存完、Agent 紧接着改，那次改动就永久丢了）。
 
 const WATCH_DEBOUNCE = 300;
@@ -140,19 +140,17 @@ async function flushChanges() {
   pendingChanges = new Map();
   if (!items.length) return;
 
-  // 页面事件带上 rev：客户端拿它和手上的 page.rev 比，比自己新才刷新
+  // 页面事件带上 mtime：客户端拿它和手上的页面 mtime 比，比自己新才刷新
   for (const item of items) {
     if (item.kind !== 'page') continue;
     const page = await getPage(ARCHIVE, item.project, item.page).catch(() => null);
     if (!page) continue;
-    item.rev = page.rev;
     item.index = page.index;
     item.title = page.title;
     item.mtime = await pageMtime(item.project, item.page);
   }
 
-  const state = await readState(ARCHIVE).catch(() => ({}));
-  bus.emit('archive', { at: new Date().toISOString(), rev: state.rev ?? 0, items });
+  bus.emit('archive', { at: new Date().toISOString(), items });
 
   for (const slug of new Set(items.filter((one) => one.kind === 'versions').map((one) => one.project))) {
     await attributeVersions(slug);
@@ -297,7 +295,7 @@ async function statLine(file) {
   }
 }
 
-/** 页面文件的修改时间：直接改 JSON（不经过 savePage）时 rev 不变，得靠它认出来 */
+/** 页面文件的修改时间：客户端靠它判断这一页在磁盘上是否被改过 */
 async function pageMtime(slug, pageId) {
   try {
     const info = await stat(join(ARCHIVE, 'projects', slug, 'pages', `${pageId}.json`));
@@ -371,7 +369,7 @@ async function route(req, res, url) {
 
   if (path === '/api/changes' && method === 'GET') {
     const since = url.searchParams.get('since');
-    const result = await changes(ARCHIVE, since === null ? undefined : Number(since));
+    const result = await changes(ARCHIVE, since === null ? undefined : since);
     for (const group of result.pages) {
       const project = await getProject(ARCHIVE, group.project);
       const page = await getPage(ARCHIVE, group.project, group.page);
@@ -844,12 +842,11 @@ async function clearServerInfo() {
 
 server.listen(PORT, HOST, async () => {
   const config = await readConfig(CONFIG_DIR);
-  const state = await readState(ARCHIVE);
   await writeServerInfo();
   console.log('');
   console.log(`  MOSS 漫画预览  http://${HOST}:${PORT}`);
   console.log(`  配置 ${CONFIG_DIR}`);
-  console.log(`  存档 ${ARCHIVE}（rev ${state.rev}）`);
+  console.log(`  存档 ${ARCHIVE}`);
   console.log(`  ComfyUI ${config.comfy.url} · 工作流 ${config.workflow.name || '（未设置）'} · 参数 ${Object.keys(config.params || {}).length} 个`);
   console.log('');
 });

@@ -7,7 +7,7 @@
 //   - 断线重连成功后再拉一次，防止漏事件
 //
 // archive 事件（磁盘文件更动）不在这里处理，原样转发给订阅者：
-// 「要不要刷新这一页」得看编辑器手上的 rev，不该由 store 猜。
+// 「要不要刷新这一页」得看编辑器手上的页面 mtime，不该由 store 猜。
 
 import { api, useEffect, useState } from './lib.mjs';
 

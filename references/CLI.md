@@ -213,7 +213,7 @@ manga page delete --page 3
 
 - `items` 里**带 `id` 的条目按 id 覆盖**，同 id 不会被复制；不带 `id` 的新增
 - `removeItems: ["pn_a", …]` 按 id 删除
-- 其余页面级字段直接覆盖（`id` 和 `rev` 不会变）
+- 其余页面级字段直接覆盖（`id` 不会变）
 - 越权改动会报 `scope` 错误（能不能改由 `config.editable.*` 决定）：
 
 ```json
@@ -299,17 +299,18 @@ manga edit --page 5 --prompt "把框里的气泡改成浅蓝色" --overlay marks
 ## changes / ack（人类用，Agent 不用）
 
 ```bash
-manga changes [--since 12] [--json]
+manga changes [--since 2026-12-27T09:00:00.000Z] [--json]
 manga ack
 ```
 
 ```json
 {
   "ok": true,
-  "since": 12, "to": 15, "acked": 12,
+  "since": "2026-12-27T09:00:00.000Z",
+  "to": "2026-12-27T09:12:00.000Z",
   "pages": [
     {
-      "project": "rainy-konbini", "page": "p01", "index": 1, "rev": 15, "warnings": 2,
+      "project": "rainy-konbini", "page": "p01", "index": 1, "warnings": 2,
       "ops": [
         { "op": "bbox", "target": "panel", "id": "pn_a", "from": [8,8,760,400], "to": [8,8,760,424] },
         { "op": "text", "target": "bubble", "id": "bb_c", "from": "旧台词", "to": "新台词" }
@@ -319,7 +320,7 @@ manga ack
 }
 ```
 
-**Agent 不要用这两个命令**：直接读 `data/projects/<slug>/pages/pNN.json` 即可，源文件信息量更大。这两个是给网页端「变更」页签用的。`--since` 不传就用上次 `ack` 的位置。`op` 取值：`create` `add` `remove` `bbox` `text` `field` `page`。
+**Agent 不要用这两个命令**：直接读 `data/projects/<slug>/pages/pNN.json` 即可，源文件信息量更大。这两个是给网页端「变更」页签用的。`--since` 是 ISO 时间，不传就用上次 `ack` 的时间；`ack` 把确认时间推到 journal 最新一条并返回 `ackedAt`。`op` 取值：`create` `add` `remove` `bbox` `text` `field` `page`。
 
 网页端看完「变更」页签会自己 ack；Agent 不需要这套流程。
 
