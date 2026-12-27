@@ -325,14 +325,7 @@ function castLine(entry, resolveCharacter) {
 // 编译器里所有会进提示词的固定句式；{xxx} 是占位符。
 
 export const SNIPPETS = {
-    panelCount: 'The page is divided into {n} {panels}. {order}',
-    readingOrder: 'Panels are read RIGHT TO LEFT, top to bottom.',
-    textLock:
-        'This page has exactly {panels} panel(s) and exactly {texts} text element(s). Render ONLY the text listed below, with the exact wording given. Do NOT invent any additional dialogue, speech bubble, caption, sound effect or lettering, and do not fill empty space with text — any text that is not listed is an error.',
-    bubbleRule:
-        'Dialogue uses white speech bubbles with tails, thoughts use white cloud bubbles with no tail, explosive or shocked lines use spiky burst bubbles or radiating shock-line bursts, and narration sits in a small plain white rectangular caption box. Every bubble and caption box stays INSIDE one panel and never crosses a panel border.',
-    noLettering:
-        'This page contains NO lettering at all: no speech bubbles, no captions, no sound effects, no text of any kind.',
+    panelCount: 'The page is divided into {n} {panels}.',
 };
 
 const fill = (template, vars = {}) =>
@@ -721,21 +714,8 @@ export function buildSummary({ page, items, resolveCharacter }) {
             fill(SNIPPETS.panelCount, {
                 n: panels.length,
                 panels: panels.length === 1 ? 'panel' : 'panels',
-                order: SNIPPETS.readingOrder,
             }),
         );
-    }
-
-    if (texts.length > 0) {
-        parts.push(
-            fill(SNIPPETS.textLock, {
-                panels: panels.length,
-                texts: texts.length,
-            }),
-        );
-        parts.push(SNIPPETS.bubbleRule);
-    } else {
-        parts.push(SNIPPETS.noLettering);
     }
 
     if (page.scene) parts.push(page.scene);

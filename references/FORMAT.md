@@ -134,7 +134,7 @@ node manga.mjs character list
     "scene": "",           // 整页场景与版式，写法见 TECHNIQUES「页面提示词的结构」
     "note": "",            // 整页备注，只给人看，不进 summary（和 item 的 note 一个意思）
     "summaryMeta": [],     // summary.meta，留空 = 用画风自带的
-    "summaryCaption": "",  // ⚠️ 整段覆盖，填了格数/文字锁/角色表全部失效。留空
+    "summaryCaption": "",  // ⚠️ 整段覆盖，填了格数/角色表全部失效。留空
     "fidelity": 0.9,       // 可选：本页 SnapRef 参考保真度（0–1），不填跟随项目 / 全局 / 工作流默认
     "cast": [              // 本页角色（页面级独立配置，不受 character 框绑定）
         { "ref": "mio", "variant": "home", "weight": 1.2 } // weight 可选：0–2，本页覆盖该参考图权重
@@ -156,7 +156,7 @@ node manga.mjs character list
 | `fidelity` | number? | 页面级 SnapRef 参考保真度（0–1），只在本页有参考图时生效。不填 = 跟随项目 / 全局 / 工作流默认。网页右栏「本页角色」底部滑块 |
 | `cast` | array | 本页角色：`[{ ref, variant?, weight? }]`。独立于角色框，决定 summary 的 `CHARACTERS IN THIS PAGE` 角色表和参考图注入；`weight`（0–2）覆盖该参考图标权重，不填跟随参考图自身 `weight` / 1。网页右栏「本页角色」里勾选角色、选变种、调权重 |
 | `summaryMeta` | tags | `summary.meta`，留空 = 用画风自带的 `meta` |
-| `summaryCaption` | longtext | **整段覆盖**。填了它，`scene`、格数、文字锁、角色表全都不进提示词。**保持空** |
+| `summaryCaption` | longtext | **整段覆盖**。填了它，`scene`、格数、角色表全都不进提示词。**保持空** |
 
 ### 2.2 items 一览
 
@@ -491,7 +491,7 @@ export const CAMERAS = [
 
 ### 13.4 句子模板
 
-`SNIPPETS` 里是整句模板，`{xxx}` 是占位符（`{n}` 面板数、`{panels}` / `{texts}` 数量、`{order}` 阅读顺序那句）。
+`SNIPPETS` 里是整句模板，`{xxx}` 是占位符（`{n}` 面板数、`{panels}` 单复数面板词）。
 改句子时保留占位符。改完这些句子，所有页面的 summary 都跟着变。
 
 ### 13.5 buildSummary
@@ -499,7 +499,7 @@ export const CAMERAS = [
 `items` 已经是编译后的 Moss item，返回 `{ meta, canvas, caption }`。`caption` 的拼装顺序：
 
 1. **前半段**：填了 `page.summaryCaption` 就整段用它；没填就用自动骨架
-   （画风 → 格数 → 文字锁 → `page.scene`；`page.note` 是备注，不进这里）
+   （画风 → 格数 → `page.scene`；`page.note` 是备注，不进这里）
 2. **后半段**：`<|character_list|>` 角色表，从页面 `cast`（本页角色，独立于角色框）按 **`ref` + `variant`** 去重自动生成
    （同一个人同页用了两个变种就占两行，名字各带各的变种标）。
    手写 `summaryCaption` 时**整段覆盖，连角色表也不追加**

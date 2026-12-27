@@ -125,7 +125,7 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 - `compilePage(page, project)`（`core/compile.mjs`）：
   1. 遍历 `page.items`，按 `item.type` 调 `config/manga.mjs` 里的 `TYPES[].compile({ item, page, resolveCharacter })`；返回空值的项（例如没选角色或没写 `desc` 的角色框）跳过。
   2. 合并输出：`label = item.label || compiled.label`，`caption = item.caption || compiled.caption`（`caption` 是整段覆盖），`bbox` 用 `toMoss()` 转换。
-  3. `buildSummary({ page, items, resolveCharacter })` 拼 summary：画风 `phrase` → 格数与阅读方向 → 文字锁 / 气泡规则 → `page.scene` → 角色表（`page.cast` 与页面级 `character` 框按 `ref|variant` 去重）→ 尊重 `summaryMeta` / `summaryCaption` 覆盖。
+  3. `buildSummary({ page, items, resolveCharacter })` 拼 summary：画风 `phrase` → 格数 → `page.scene` → 角色表（`page.cast` 与页面级 `character` 框按 `ref|variant` 去重）→ 尊重 `summaryMeta` / `summaryCaption` 覆盖。
   4. `validatePage(page, doc)` 返回 `error` / `warn`；`blocking()` 取 `error` 阻止渲染。`compilePage` 另外追加角色引用缺失、变种缺失等 warning。
 - 产物固定为 `{ summary: { meta, canvas, caption }, items: [{ label, caption, bbox, text?, tags?, palette? }], bbox_coord_space: 'abs_centralized', bbox_format: 'yxyx' }`。
 
@@ -187,7 +187,7 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 | 要改什么 | 改哪里 | 说明 |
 | --- | --- | --- |
 | 画风、机位、形状、边框、气泡措辞 | `config/manga.mjs` 的 `STYLES` / `CAMERAS` / `SHAPES` / `FRAMES` / `BUBBLES` | 改 `phrase` 或 `meta`；加选项就加一项 `{ value, label, phrase }` |
-| 提示词骨架、文字锁、角色表格式 | `config/manga.mjs` 的 `SNIPPETS` / `buildSummary` | 句子模板保留 `{n}` / `{panels}` / `{texts}` / `{order}` 占位符 |
+| 提示词骨架、角色表格式 | `config/manga.mjs` 的 `SNIPPETS` / `buildSummary` | 句子模板保留 `{n}` / `{panels}` 占位符 |
 | item 的编译规则 | `config/manga.mjs` 的 `TYPES[].compile` | 返回 `{ label, caption, text?, tags?, palette? }`；bbox 由 `core/compile.mjs` 补 |
 | 页面 / item 字段与默认值 | `config/manga.mjs` 的 `PAGE` / `TYPES[].fields` | 字段类型见 `FORMAT.md` 第 13 节；`tools/check.mjs` 会校验配置 |
 | 编译流水线与输出结构 | `core/compile.mjs` | 遍历 item、覆盖 `caption` / `label`、组装 summary |
