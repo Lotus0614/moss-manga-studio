@@ -24,7 +24,7 @@ export default function ProjectSettings({ slug, open, onClose, onSaved, onOpenGl
           name: p.name,
           style: (p.defaults || {}).style || 'mono',
           vertical: (p.defaults || {}).vertical !== false,
-          canvas: p.canvas || [768, 1280],
+          canvas: p.canvas || [896, 1152],
           useRefs: p.useRefs !== false,
           params: { ...(p.params || {}) },
         });
@@ -108,10 +108,10 @@ export default function ProjectSettings({ slug, open, onClose, onSaved, onOpenGl
 
       <div class="row2">
         <${FormField} label="画布宽">
-          <input class="input" type="number" step="16" value=${form.canvas[0]} onInput=${(e) => setForm({ ...form, canvas: [Number(e.currentTarget.value) || 768, form.canvas[1]] })} />
+          <input class="input" type="number" step="16" value=${form.canvas[0]} onInput=${(e) => setForm({ ...form, canvas: [Number(e.currentTarget.value) || 896, form.canvas[1]] })} />
         </${FormField}>
         <${FormField} label="画布高">
-          <input class="input" type="number" step="16" value=${form.canvas[1]} onInput=${(e) => setForm({ ...form, canvas: [form.canvas[0], Number(e.currentTarget.value) || 1280] })} />
+          <input class="input" type="number" step="16" value=${form.canvas[1]} onInput=${(e) => setForm({ ...form, canvas: [form.canvas[0], Number(e.currentTarget.value) || 1152] })} />
         </${FormField}>
       </div>
       <span class="hint">只影响之后新建的页面，已有页面尺寸不变；宽高取 16 的倍数。</span>

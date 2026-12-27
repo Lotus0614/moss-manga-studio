@@ -95,7 +95,7 @@ export async function createProject(dir, { name, size = 'page', canvas, defaults
     slug,
     name: String(name || slug),
     size,
-    canvas: Array.isArray(canvas) ? canvas : [768, 1280],
+    canvas: Array.isArray(canvas) ? canvas : [896, 1152],
     defaults: defaults || { style: 'mono', vertical: true },
     useRefs: Boolean(useRefs),
     characters: [],
@@ -172,7 +172,7 @@ export async function createPage(dir, slug, { title = '', size, items } = {}) {
   if (!project) throw new Error(`项目不存在：${slug}`);
   const pages = await listPages(dir, slug);
   const id = await nextPageId(dir, slug);
-  const sizes = { page: [768, 1280], 'page-hd': [1152, 1920], square: [1024, 1024], wide: [1536, 1024] };
+  const sizes = { page: [896, 1152], 'page-hd': [1152, 1920], square: [1024, 1024], wide: [1536, 1024] };
   const pageSize = size || (Array.isArray(project.canvas) ? project.canvas : null) || sizes[project.size] || sizes.page;
   const initialItems =
     items ||

@@ -34,7 +34,7 @@ export function defaultConfig() {
     snapref: { name: '' },
     edit: { name: '' },
     // 页面级默认值：新建项目/页面时继承
-    defaults: { canvas: [768, 1280], style: 'mono', vertical: true },
+    defaults: { canvas: [896, 1152], style: 'mono', vertical: true },
     // 工作流参数：键就是占位符名，值就是用户填的内容（代码里没有白名单）
     params: {},
     createdAt: now(),

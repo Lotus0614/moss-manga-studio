@@ -141,7 +141,7 @@ await test('配置写入是深合并且不丢其它键', async () => {
   const saved = await writeConfig(configDir, { defaults: { ckpt: 'x.safetensors' } });
   assert.equal(saved.defaults.ckpt, 'x.safetensors');
   // 出图参数现在全在 params 里，defaults 只剩页面级默认值
-  assert.deepEqual(saved.defaults.canvas, [768, 1280]);
+  assert.deepEqual(saved.defaults.canvas, [896, 1152]);
   assert.equal(typeof saved.params, 'object');
   assert.equal(typeof saved.comfy.url, 'string');
 });

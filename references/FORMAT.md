@@ -129,7 +129,7 @@ node manga.mjs character list
     "title": "车厢",
     "rev": 7,
     "version": 2,          // 存档格式版本，v2 起「画面描述」叫 desc
-    "size": [768, 1280],   // 本页画布，16 的倍数
+    "size": [896, 1152],   // 本页画布，16 的倍数
     "style": "mono",       // mono | color | sketch | real | 3d
     "vertical": true,      // 全局竖排；单条 bubble 可用自己的 vertical 覆盖
     "scene": "",           // 整页场景与版式，写法见 TECHNIQUES「页面提示词的结构」
@@ -383,7 +383,7 @@ text 项可以用它标文字性质（`ui_text`、`calligraphy`）。只标「�
     "currentByPage": { "p01": "v003" },
     "items": [
         { "id": "v003", "page": "p01", "image": "/media/<slug>/<sha>.png",
-          "kind": "render", "seed": 909507867, "width": 768, "height": 1280,
+          "kind": "render", "seed": 909507867, "width": 896, "height": 1152,
           "steps": 11, "cfg": 2, "sampler": "euler", "scheduler": "sgm_uniform",
           "workflow": "moss-user.json", "ms": 18183,
           "snapref": {

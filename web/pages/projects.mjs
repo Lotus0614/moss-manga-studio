@@ -11,7 +11,7 @@ export default function ProjectsPage() {
   const [error, setError] = useState('');
   const [creating, setCreating] = useState(false);
   const [defaultStyle, setDefaultStyle] = useState('mono');
-  const [form, setForm] = useState({ name: '', width: 768, height: 1280, style: 'mono', withSamplePage: true, useRefs: true });
+  const [form, setForm] = useState({ name: '', width: 896, height: 1152, style: 'mono', withSamplePage: true, useRefs: true });
   const [busy, setBusy] = useState(false);
 
   async function load() {
@@ -49,7 +49,7 @@ export default function ProjectsPage() {
         },
       });
       setCreating(false);
-      setForm({ name: '', width: 768, height: 1280, style: defaultStyle, withSamplePage: true, useRefs: true });
+      setForm({ name: '', width: 896, height: 1152, style: defaultStyle, withSamplePage: true, useRefs: true });
       go(`/p/${project.slug}`);
     } catch (err) {
       toast(err.message, 'bad');
@@ -149,11 +149,11 @@ export default function ProjectsPage() {
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
         <div class="field">
           <label>画布宽（16 的倍数）</label>
-          <input class="input" type="number" step="16" value=${form.width} onInput=${(e) => setForm({ ...form, width: Number(e.currentTarget.value) || 768 })} />
+          <input class="input" type="number" step="16" value=${form.width} onInput=${(e) => setForm({ ...form, width: Number(e.currentTarget.value) || 896 })} />
         </div>
         <div class="field">
           <label>画布高（16 的倍数）</label>
-          <input class="input" type="number" step="16" value=${form.height} onInput=${(e) => setForm({ ...form, height: Number(e.currentTarget.value) || 1280 })} />
+          <input class="input" type="number" step="16" value=${form.height} onInput=${(e) => setForm({ ...form, height: Number(e.currentTarget.value) || 1152 })} />
         </div>
       </div>
       <label class="chk">
