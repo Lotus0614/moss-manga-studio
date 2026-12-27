@@ -164,7 +164,7 @@ node manga.mjs render --page 1
 
 ### 用户提意见时
 
-1. **先读页面文件**（`data/projects/<slug>/pages/pNN.json`）；变更日志 / diff 和 `changes` / `ack` 只用于网页「变更」页签。
+1. **先读页面文件**（`data/projects/<slug>/pages/pNN.json`）。
 2. 想让用户看懂改了哪儿，先改中文 `note`，再改英文 `desc`。
 3. 改完重新 `render --page 1`。
 

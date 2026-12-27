@@ -296,36 +296,6 @@ manga edit --page 5 --prompt "把框里的气泡改成浅蓝色" --overlay marks
 
 ---
 
-## changes / ack（人类用，Agent 不用）
-
-```bash
-manga changes [--since 2026-12-27T09:00:00.000Z] [--json]
-manga ack
-```
-
-```json
-{
-  "ok": true,
-  "since": "2026-12-27T09:00:00.000Z",
-  "to": "2026-12-27T09:12:00.000Z",
-  "pages": [
-    {
-      "project": "rainy-konbini", "page": "p01", "index": 1, "warnings": 2,
-      "ops": [
-        { "op": "bbox", "target": "panel", "id": "pn_a", "from": [8,8,760,400], "to": [8,8,760,424] },
-        { "op": "text", "target": "bubble", "id": "bb_c", "from": "旧台词", "to": "新台词" }
-      ]
-    }
-  ]
-}
-```
-
-**Agent 不要用这两个命令**：直接读 `data/projects/<slug>/pages/pNN.json` 即可，源文件信息量更大。这两个是给网页端「变更」页签用的。`--since` 是 ISO 时间，不传就用上次 `ack` 的时间；`ack` 把确认时间推到 journal 最新一条并返回 `ackedAt`。`op` 取值：`create` `add` `remove` `bbox` `text` `field` `page`。
-
-网页端看完「变更」页签会自己 ack；Agent 不需要这套流程。
-
----
-
 ## serve / stop / open
 
 ```bash

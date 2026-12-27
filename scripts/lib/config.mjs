@@ -1,7 +1,7 @@
 // 全局配置：ComfyUI 地址、当前工作流、页面级默认值、任意工作流参数。
 //
 // 位置固定（默认 <仓库>/config，MOSS_CONFIG 可覆盖），工作流也在配置根下。
-// 存档（项目/图片/state/journal）是另一棵树，默认 <仓库>/data。
+// 存档（项目/页面/版本/图片）是另一棵树，默认 <仓库>/data。
 
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';

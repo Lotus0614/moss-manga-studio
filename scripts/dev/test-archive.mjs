@@ -23,10 +23,6 @@ import {
   getPage,
   savePage,
   listPages,
-  changes,
-  ack,
-  readJournal,
-  readState,
 } from '../lib/archive.mjs';
 import { ensureConfig, readConfig, writeConfig } from '../lib/config.mjs';
 
@@ -88,11 +84,10 @@ await test('配置根与存档是两棵树', async () => {
   const config = await readConfig(configDir);
   assert.equal(config.version, 4);
   assert.ok(config.comfy.url.startsWith('http'));
-  const state = await readState(dir);
-  assert.equal(state.ackedAt, '');
-  assert.equal('rev' in state, false);
-  // 存档里不应该有 config.json
+  // 存档里不应该有 config.json，也不再生成 state.json / journal.jsonl
   assert.equal(await exists(join(dir, 'config.json')), false);
+  assert.equal(await exists(join(dir, 'state.json')), false);
+  assert.equal(await exists(join(dir, 'journal.jsonl')), false);
 });
 
 await test('建项目 / 建页 / 页面不带 rev 字段', async () => {
@@ -106,39 +101,18 @@ await test('建项目 / 建页 / 页面不带 rev 字段', async () => {
   assert.equal(pages.length, 1);
 });
 
-await test('保存页面会记 journal', async () => {
+await test('保存页面返回语义 ops，不写 journal', async () => {
   const project = { slug: 'test-book' };
   const page = await getPage(dir, project.slug, 'p01');
-  const before = (await readJournal(dir)).length;
-  const saved = await savePage(dir, project.slug, { ...page, title: '改过标题' }, { actor: 'test' });
+  const saved = await savePage(dir, project.slug, { ...page, title: '改过标题' });
   assert.ok(saved.ops.some((o) => o.op === 'page' && o.field === 'title'));
-  const journal = await readJournal(dir);
-  assert.equal(journal.length, before + 1);
-  assert.equal(journal.at(-1).actor, 'test');
-  assert.equal(typeof journal.at(-1).at, 'string');
-  assert.equal('rev' in journal.at(-1), false);
+  assert.equal(await exists(join(dir, 'journal.jsonl')), false);
 });
 
-await test('没有改动时不记 journal', async () => {
+await test('没有改动时返回空 ops', async () => {
   const page = await getPage(dir, 'test-book', 'p01');
-  const before = (await readJournal(dir)).length;
   const saved = await savePage(dir, 'test-book', page);
   assert.deepEqual(saved.ops, []);
-  assert.equal((await readJournal(dir)).length, before);
-});
-
-await test('changes 按页聚合，ack 之后清空', async () => {
-  await ack(dir);
-  const page = await getPage(dir, 'test-book', 'p01');
-  await savePage(dir, 'test-book', { ...page, note: '加一句备注' });
-  const diff = await changes(dir);
-  assert.equal(diff.pages.length, 1);
-  assert.equal(diff.pages[0].page, 'p01');
-  assert.ok(diff.pages[0].ops.length >= 1);
-  assert.ok(diff.since && diff.since < diff.to);
-  await ack(dir);
-  const after = await changes(dir);
-  assert.equal(after.pages.length, 0);
 });
 
 await test('配置写入是深合并且不丢其它键', async () => {

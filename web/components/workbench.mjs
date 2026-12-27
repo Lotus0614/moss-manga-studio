@@ -1,4 +1,4 @@
-// 左侧工作台：提示词 / 历史 / 变更 三个页签。只负责展示，数据由编辑器传入。
+// 左侧工作台：提示词 / 历史 两个页签。只负责展示，数据由编辑器传入。
 // 版面是一条竖长的侧栏，所以这里一律竖排堆叠，不做左右分栏。
 
 import { html, cls, formatTime, toast } from '../lib.mjs';
@@ -125,37 +125,4 @@ export function HistoryPanel({ versions, current, onPick }) {
   </div>`;
 }
 
-export function ChangesPanel({ changes, onReload, onAck }) {
-  if (!changes) return html`<div class="hint">读取中… <button class="btn sm ghost" onClick=${onReload}>刷新</button></div>`;
-  if (!changes.pages.length) {
-    return html`<div class="row">
-      <span class="hint">${changes.since ? `自 ${formatTime(changes.since)} 以来没有改动。` : '还没有改动。'}</span>
-      <div class="spacer"></div>
-      <button class="btn sm ghost" onClick=${onReload}>刷新</button>
-    </div>`;
-  }
-  return html`<div class="col" style="gap:8px">
-    <div class="row">
-      <span class="mono small muted">${changes.since ? `自 ${formatTime(changes.since)} 以来` : '全部改动'}${changes.to ? ` · 最新 ${formatTime(changes.to)}` : ''}</span>
-      <div class="spacer"></div>
-      <button class="btn sm ghost" onClick=${onReload}>刷新</button>
-      <button class="btn sm" onClick=${onAck}>确认已查看</button>
-    </div>
-    ${changes.pages.map(
-      (group) => html`<div class="col" style="gap:2px">
-        <span class="mono small">第 ${group.index ?? '?'} 页 · ${group.title || group.page}</span>
-        ${group.ops.map((op) => html`<div class="small" style="border-left:2px solid var(--line);padding-left:8px">${describe(op)}</div>`)}
-      </div>`
-    )}
-  </div>`;
-}
 
-function describe(op) {
-  if (op.op === 'create') return '新建页面';
-  if (op.op === 'add') return `+ ${op.target} ${op.id} [${(op.bbox || []).join(',')}]${op.text ? `「${op.text}」` : ''}`;
-  if (op.op === 'remove') return `- ${op.target} ${op.id}`;
-  if (op.op === 'bbox') return `~ ${op.target} ${op.id} [${op.from.join(',')}] → [${op.to.join(',')}]`;
-  if (op.op === 'text') return `~ 文字 ${op.id}「${op.from}」→「${op.to}」`;
-  if (op.op === 'page') return `~ 页.${op.field}：${op.from ?? '（空）'} → ${op.to ?? '（空）'}`;
-  return `~ ${op.target} ${op.id} ${op.field}`;
-}

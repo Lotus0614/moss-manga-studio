@@ -29,8 +29,6 @@ import {
   getVersions,
   currentOf,
   setCurrentVersion,
-  changes,
-  ack,
 } from './scripts/lib/archive.mjs';
 import { listWorkflows, readWorkflow, saveWorkflow, checkWorkflow } from './scripts/lib/workflow.mjs';
 import { renderPage } from './scripts/lib/render.mjs';
@@ -366,23 +364,6 @@ async function route(req, res, url) {
       return json(res, 200, imported);
     }
   }
-
-  if (path === '/api/changes' && method === 'GET') {
-    const since = url.searchParams.get('since');
-    const result = await changes(ARCHIVE, since === null ? undefined : since);
-    for (const group of result.pages) {
-      const project = await getProject(ARCHIVE, group.project);
-      const page = await getPage(ARCHIVE, group.project, group.page);
-      if (project && page) {
-        group.index = page.index;
-        group.title = page.title;
-        group.warnings = compilePage(page, project).warnings.length;
-      }
-    }
-    return json(res, 200, result);
-  }
-
-  if (path === '/api/ack' && method === 'POST') return json(res, 200, await ack(ARCHIVE));
 
   // 任务列表：网页只读，队列由服务器内部推进
   if ((path === '/api/tasks' || path === '/api/jobs') && method === 'GET') {

@@ -24,7 +24,6 @@ import {
 } from './lib/config.mjs';
 import {
   ensureArchive,
-  readState,
   listProjects,
   getProject,
   createProject,
@@ -35,9 +34,6 @@ import {
   savePage,
   createPage,
   removePage,
-  changes,
-  ack,
-  readJournal,
 } from './lib/archive.mjs';
 import { listWorkflows, readWorkflow, saveWorkflow, checkWorkflow } from './lib/workflow.mjs';
 import { ComfyClient } from './lib/comfy.mjs';
@@ -59,7 +55,7 @@ import {
   cleanCharacterId,
 } from '../core/characters.mjs';
 import { SNAPREF_INSTALL_URL } from '../core/references.mjs';
-import { pageOutline, projectOutline, warningsText, table, diffText } from './lib/format.mjs';
+import { pageOutline, projectOutline, warningsText, table } from './lib/format.mjs';
 import { pageField, optionsOf } from '../config/manga.mjs';
 
 const HERE = import.meta.dirname;
@@ -242,7 +238,7 @@ async function needPage(project) {
 
 async function cmdDoctor() {
   const configExists = existsSync(join(CONFIG_DIR, 'config.json'));
-  const archiveExists = existsSync(join(DIR, 'state.json'));
+  const archiveExists = existsSync(join(DIR, 'projects'));
   const result = {
     ok: true,
     configured: false,
@@ -1264,28 +1260,6 @@ async function cmdEdit() {
   }
 }
 
-async function cmdChanges() {
-  const since = flags.since !== undefined ? String(flags.since) : undefined;
-  const result = await changes(DIR, since);
-  // 给每页补上当前校验提醒数，省得 Agent 再跑一次 compile
-  for (const group of result.pages) {
-    const project = await getProject(DIR, group.project);
-    const page = await getPage(DIR, group.project, group.page);
-    if (project && page) {
-      const compiled = compilePage(page, project);
-      group.warnings = compiled.warnings.length;
-      group.title = page.title;
-      group.index = page.index;
-    }
-  }
-  out({ ok: true, ...result }, diffText(result));
-}
-
-async function cmdAck() {
-  const result = await ack(DIR);
-  out({ ok: true, ...result }, `已确认，ackedAt = ${result.ackedAt}`);
-}
-
 async function cmdServe() {
   const port = Number(flags.port || 5123);
   const pidFile = join(DIR, 'server.pid');
@@ -1416,7 +1390,6 @@ function cmdHelp() {
     manga compile --page N                       可选：打印 Moss JSON 与校验（render 会自动编译）
     manga render  --page N [--seed S] [--steps N] [--dry-run] [--no-ref]
     manga edit    --page N --prompt "把左上角气泡的尾巴删掉" [--seed S] [--dry-run]
-    manga changes [--since N] | manga ack
 
   预览
     manga serve [--port 5123] [--open] | manga stop | manga open
@@ -1438,8 +1411,6 @@ const COMMANDS = {
   compile: cmdCompile,
   render: cmdRender,
   edit: cmdEdit,
-  changes: cmdChanges,
-  ack: cmdAck,
   serve: cmdServe,
   stop: cmdStop,
   open: cmdOpen,

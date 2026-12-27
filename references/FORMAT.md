@@ -12,7 +12,6 @@ config  默认 config/（MOSS_CONFIG 可覆盖）
 └── workflows/                  # ComfyUI 工作流（全局，跟存档无关）
 
 data    默认 config/archive（config.archive 或 --dir 可改）
-├── state.json  journal.jsonl
 └── projects/<slug>/
     ├── project.json            # 项目 + 人物设定 + 页序
     ├── pages/p01.json          # 一页一个文件
@@ -174,7 +173,7 @@ node manga.mjs character list
 | `tags` | 透传进 Moss JSON，也当分类用 |
 | `palette` | 透传进 Moss JSON，`#RRGGBB` 数组 |
 
-`id` 稳定：改内容不要换 `id`，否则 journal 会记成「删了又加」。
+`id` 稳定：改内容保留原 `id`，补丁才能按 id 覆盖对应项。
 
 ### 2.3 一个最小的页面
 
@@ -406,14 +405,7 @@ text 项可以用它标文字性质（`ui_text`、`calligraphy`）。只标「�
 - 历史只读。切 `currentByPage` 只影响预览用哪一版，改不动已生成的图
 - `versions/<id>.json` 存着当次完整提示词（渲染是 `promptJson`，修图是 `editPrompt` + 包好的 `prompt`）；走人物参考的渲染还会存 `snapref` 快照（用了哪些参考图、模式、强度）
 
-## 13. journal.jsonl
-
-每次页面保存有改动时追加一行，带 `at` 时间戳（`state.json` 的 `ackedAt` 记录网页「变更」页签上次确认的时间）。网页「变更」页签按页聚合这些操作。
-`op` 取值：`create` `add` `remove` `bbox` `text` `field` `page`。
-
----
-
-## 14. 扩展：config/manga.mjs
+## 13. 扩展：config/manga.mjs
 
 方言全在一个文件里：词表、页面字段、item 类型、句子模板、`buildSummary`。
 编译、校验、右栏表单、画布标签都直接 import 它。
@@ -427,7 +419,7 @@ export function buildSummary({ page, items }) { … }
 
 少了字段、枚举没选项、`default` 越界，`node tools/check.mjs` 会报出来。
 
-### 14.1 词表
+### 13.1 词表
 
 每张词表是数组，一项是 `{ value, label, phrase }`：
 
@@ -452,7 +444,7 @@ export const CAMERAS = [
 
 改措辞就改 `phrase`；加一个机位就在数组里加一项，下拉和提示词同时就有了。
 
-### 14.2 字段
+### 13.2 字段
 
 页面字段和 item 字段是同一种格式：
 
@@ -473,7 +465,7 @@ export const CAMERAS = [
   这一项本来就有值时会自动展开，收起时摘要上会写「已填 n」。
   `summary.meta` / `summary.caption` / `caption` / `tags` / `palette` 就是这么收起来的
 
-### 14.3 类型
+### 13.3 类型
 
 ```js
 {
@@ -491,12 +483,12 @@ export const CAMERAS = [
 同文件里的辅助函数只有 `textLayoutOf`（竖排/横排）和 `panelsOf`（数格数）。
 **编号、定位、九宫格一概不计算**——版式由作者写在 `desc` 里。
 
-### 14.4 句子模板
+### 13.4 句子模板
 
 `SNIPPETS` 里是整句模板，`{xxx}` 是占位符（`{n}` 面板数、`{panels}` / `{texts}` 数量、`{order}` 阅读顺序那句）。
 改句子时保留占位符。改完这些句子，所有页面的 summary 都跟着变。
 
-### 14.5 buildSummary
+### 13.5 buildSummary
 
 `items` 已经是编译后的 Moss item，返回 `{ meta, canvas, caption }`。`caption` 的拼装顺序：
 
@@ -506,7 +498,7 @@ export const CAMERAS = [
    （同一个人同页用了两个变种就占两行，名字各带各的变种标）。
    手写 `summaryCaption` 时**整段覆盖，连角色表也不追加**
 
-### 14.6 画布标签
+### 13.6 画布标签
 
 画布左上角那行字由字段声明上的 `canvas: true` 决定，不写死在画布代码里：
 

@@ -1,7 +1,5 @@
 ﻿// 终端输出格式：人看的紧凑文本，AI 用 --json。
 
-const TYPE_LABEL = { panel: '格', bubble: '字', native: '原生' };
-
 export function pageOutline(page) {
   const lines = [];
   lines.push(`第 ${page.index} 页${page.title ? ` · ${page.title}` : ''}  ${page.size[0]}×${page.size[1]}`);
@@ -54,27 +52,4 @@ export function table(rows, headers) {
   return [line(headers), line(widths.map((w) => '-'.repeat(w))), ...rows.map(line)].join('\n');
 }
 
-export function diffText(result) {
-  if (!result.pages.length) return result.since ? `自 ${result.since} 以来没有改动` : '还没有改动';
-  const lines = [`变更：${result.since ? `自 ${result.since} 以来` : '全部'}${result.to ? `（最新 ${result.to}）` : ''}`];
-  for (const group of result.pages) {
-    lines.push(`\n第 ${group.index ?? '?'} 页 ${group.page}（${group.project}）`);
-    for (const op of group.ops) lines.push(`  ${describe(op)}`);
-    if (group.warnings !== undefined) lines.push(`  校验：${group.warnings} 条提醒`);
-  }
-  return lines.join('\n');
-}
 
-function describe(op) {
-  const who = TYPE_LABEL[op.target] || '项';
-  if (op.op === 'create') return '新建页面';
-  if (op.op === 'add') {
-    const tail = op.text ? `「${op.text}」` : op.caption ? ` ${op.caption}` : '';
-    return `+ ${who} ${op.id} [${(op.bbox || []).join(',')}]${tail}`;
-  }
-  if (op.op === 'remove') return `- ${who} ${op.id}`;
-  if (op.op === 'bbox') return `~ ${who} ${op.id} 位置 [${op.from.join(',')}] → [${op.to.join(',')}]`;
-  if (op.op === 'text') return `~ 文字 ${op.id}「${op.from}」→「${op.to}」`;
-  if (op.op === 'page') return `~ 页.${op.field}：${op.from ?? '（空）'} → ${op.to ?? '（空）'}`;
-  return `~ ${who} ${op.id} ${op.field}：${op.from} → ${op.to}`;
-}

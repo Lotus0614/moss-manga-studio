@@ -24,7 +24,7 @@ import Canvas from '../components/canvas.mjs';
 import PagePanel from '../components/page-panel.mjs';
 import ItemForm from '../components/item-form.mjs';
 import { TYPES, itemType } from '../../config/manga.mjs';
-import { PromptPanel, HistoryPanel, ChangesPanel } from '../components/workbench.mjs';
+import { PromptPanel, HistoryPanel } from '../components/workbench.mjs';
 import EditModal from '../components/edit-modal.mjs';
 import { Button, FormField, Icon, IconButton, Modal, PanelHead, Select } from '../components/ui.mjs';
 import { exportLongImage, exportPdf, exportZip, pagesInRange } from '../components/export.mjs';
@@ -83,7 +83,6 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
   const viewTimer = useRef(null);
   const [grid, setGrid] = useState(4);
   const [fillAlpha, setFillAlphaState] = useState(readFillAlpha);
-  const [changes, setChanges] = useState(null);
   const [showExport, setShowExport] = useState(false);
   // 导出范围：页码，两端都含
   const [exportRange, setExportRange] = useState({ from: 1, to: 1 });
@@ -502,24 +501,6 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
     }
   }
 
-  async function loadChanges() {
-    try {
-      setChanges(await api('/api/changes'));
-    } catch (err) {
-      toast(err.message, 'bad');
-    }
-  }
-
-  async function confirmChanges() {
-    try {
-      await apiPost('/api/ack', {});
-      toast('已确认');
-      loadChanges();
-    } catch (err) {
-      toast(err.message, 'bad');
-    }
-  }
-
   async function pickVersion(id) {
     setCurrent(id);
     try {
@@ -631,12 +612,11 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
     mutate((cur) => ({ ...cur, items: cur.items.map((it) => (it.id === id ? { ...it, ...patch } : it)) }));
   }
 
-  // ------------------------------------------------ 左侧工作台（提示词 / 历史 / 变更）
+  // ------------------------------------------------ 左侧工作台（提示词 / 历史）
   // 收起后只剩一列竖排页签，点哪个就展开并切过去。
   const TABS = [
     ['prompt', '提示词'],
     ['history', '历史'],
-    ['changes', '变更'],
   ];
 
   function tabBadge(key) {
@@ -651,16 +631,13 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
 
   function openTab(key) {
     setTab(key);
-    if (key === 'changes') loadChanges();
     setDockCollapsed(false);
   }
 
   const workbenchBody =
     tab === 'prompt'
       ? html`<${PromptPanel} compiled=${compiled} warnings=${warnings} page=${page} />`
-      : tab === 'history'
-        ? html`<${HistoryPanel} versions=${versions} current=${current} onPick=${pickVersion} />`
-        : html`<${ChangesPanel} changes=${changes} onReload=${loadChanges} onAck=${confirmChanges} />`;
+      : html`<${HistoryPanel} versions=${versions} current=${current} onPick=${pickVersion} />`;
 
   // 导出弹窗用的一行摘要：选了多少页、有没有没图会被跳过
   const exportSorted = [...pages].sort((a, b) => a.index - b.index);
