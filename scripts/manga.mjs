@@ -34,6 +34,12 @@ import {
   savePage,
   createPage,
   removePage,
+  getVersions,
+  currentOf,
+  applyVersion,
+  removeVersion,
+  pruneUnusedAssets,
+  cascadeCharacterChanges,
 } from './lib/archive.mjs';
 import { listWorkflows, readWorkflow, saveWorkflow, checkWorkflow } from './lib/workflow.mjs';
 import { ComfyClient } from './lib/comfy.mjs';
@@ -816,12 +822,20 @@ async function cmdCharacter() {
     }
 
     if (sub === 'remove') {
+      const beforeCharacters = normalizeCharacters(project.characters);
       const before = variantsOf(char).length;
       char.variants = variantsOf(char).filter((variant) => variant.id !== variantId);
       if (variantsOf(char).length === before) fail(`「${char.name}」没有这个变种：${variantId}`);
       if (!char.variants.length) delete char.variants;
+      const afterCharacters = normalizeCharacters(project.characters);
+      project.characters = afterCharacters;
       await saveProject(DIR, project);
-      return out({ ok: true }, `已删除变种 ${variantId}（${char.id}）`);
+      const cascaded = await cascadeCharacterChanges(DIR, project.slug, beforeCharacters, afterCharacters);
+      const pruned = await pruneUnusedAssets(DIR, project.slug);
+      return out(
+        { ok: true, cascaded, pruned },
+        `已删除变种 ${variantId}（${char.id}）${cascaded.pages ? `，同步清理了 ${cascaded.pages} 页里的引用` : ''}`
+      );
     }
 
     fail('用法：manga character variant list|set|remove --id <角色> [--variant <变种> --name "NUDE 15" --look "…"]');
@@ -860,11 +874,17 @@ async function cmdCharacter() {
   }
 
   if (action === 'remove') {
-    const before = project.characters.length;
-    project.characters = project.characters.filter((char) => char.id !== id);
-    if (project.characters.length === before) fail(`没有这个角色：${id}`);
+    const beforeCharacters = normalizeCharacters(project.characters);
+    const afterCharacters = beforeCharacters.filter((char) => char.id !== id);
+    if (afterCharacters.length === beforeCharacters.length) fail(`没有这个角色：${id}`);
+    project.characters = afterCharacters;
     await saveProject(DIR, project);
-    return out({ ok: true }, `已删除角色 ${id}`);
+    const cascaded = await cascadeCharacterChanges(DIR, project.slug, beforeCharacters, afterCharacters);
+    const pruned = await pruneUnusedAssets(DIR, project.slug);
+    return out(
+      { ok: true, cascaded, pruned },
+      `已删除角色 ${id}${cascaded.pages ? `，同步清理了 ${cascaded.pages} 页里的引用` : ''}`
+    );
   }
 
   fail('用法：manga character list|add|set|remove|variant [--id ID --name 名字 --look "英文外貌"] [--variant 变种]');
@@ -1050,11 +1070,73 @@ async function cmdPage() {
 
   if (action === 'delete') {
     const page = await needPage(project);
-    await removePage(DIR, project.slug, page.id);
-    return out({ ok: true }, `已删除第 ${page.index} 页`);
+    const result = await removePage(DIR, project.slug, page.id);
+    const note = result.pages.length
+      ? `，剩余 ${result.pages.length} 页已重排页码`
+      : '，项目里已经没有页面了';
+    return out(
+      { ok: true, ...result },
+      `已删除第 ${page.index} 页（${result.removedVersions} 个历史版本一起删除${note}）`
+    );
   }
 
-  fail('用法：manga page new|list|show|set|cast|add-character|apply|delete');
+  fail('用法：manga page new|list|show|set|cast|add-character|delete');
+}
+
+async function cmdVersion() {
+  const project = await needProject();
+  const action = positional[1] || 'list';
+  const store = await getVersions(DIR, project.slug);
+
+  if (action === 'list') {
+    let items = store.items;
+    let page = null;
+    if (flags.page !== undefined) {
+      page = await needPage(project);
+      items = items.filter((version) => version.page === page.id);
+    }
+    const rows = items.map((version) => [
+      version.id,
+      version.page,
+      version.kind || 'render',
+      version.hasLayout ? '可应用' : '无版面快照',
+      currentOf(store, version.page) === version.id ? '当前' : '',
+    ]);
+    const head = page ? `第 ${page.index} 页` : '项目';
+    return out(
+      { ok: true, versions: items, currentByPage: store.currentByPage },
+      rows.length
+        ? `${head}的版本：\n${table(rows, ['id', '页面', '类型', '版面', '采用'])}`
+        : `${head}还没有历史版本`
+    );
+  }
+
+  if (action !== 'apply' && action !== 'delete') {
+    fail('用法：manga version list [--page N] | manga version apply --id vNNN [--page N] | manga version delete --id vNNN [--page N]');
+  }
+  const id = String(flags.id || '').trim();
+  if (!id) fail('需要 --id（版本号，例如 v001；用 `manga version list` 查看）');
+  const picked = store.items.find((version) => version.id === id);
+  if (!picked) fail(`版本不存在：${id}`);
+  let page = null;
+  if (flags.page !== undefined) page = await needPage(project);
+  else page = await getPage(DIR, project.slug, picked.page);
+  if (!page) fail(`版本 ${id} 所属页面已不存在：${picked.page}`);
+  if (picked.page !== page.id) fail(`版本 ${id} 不属于第 ${page.index} 页`);
+
+  if (action === 'apply') {
+    const result = await applyVersion(DIR, project.slug, page.id, id);
+    return out(
+      { ok: true, page: result.page, current: id },
+      `已把 ${id} 的版面应用到第 ${page.index} 页（只恢复 items），并采用这一版图片`
+    );
+  }
+  const result = await removeVersion(DIR, project.slug, page.id, id);
+  const current = currentOf(result.store, page.id);
+  return out(
+    { ok: true, removed: result.removed.id, current, pruned: result.pruned },
+    `已删除第 ${page.index} 页的版本 ${id}${current ? `，当前采用 ${current}` : '，这一页没有图了'}`
+  );
 }
 
 /**
@@ -1384,7 +1466,8 @@ function cmdHelp() {
     manga page show --page N [--summary]
     manga page set  --page N --file patch.json   items 按 id 合并
     manga page cast list|add|remove|weight --page N [--ref ID] [--variant V] [--weight W]   本页角色（独立于角色框）
-    manga page delete --page N
+    manga page delete --page N                    删除页面、版本与不再被引用的图片，重排其余页码
+   manga version list [--page N] | manga version apply --id vNNN | manga version delete --id vNNN
 
   出图
     manga compile --page N                       可选：打印 Moss JSON 与校验（render 会自动编译）
@@ -1408,6 +1491,7 @@ const COMMANDS = {
   project: cmdProject,
   character: cmdCharacter,
   page: cmdPage,
+  version: cmdVersion,
   compile: cmdCompile,
   render: cmdRender,
   edit: cmdEdit,

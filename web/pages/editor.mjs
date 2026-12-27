@@ -490,13 +490,21 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
 
   async function removePage() {
     if (!page) return;
-    if (!confirm(`删除第 ${page.index} 页？这一页的历史图会一起删掉。`)) return;
+    if (!confirm(`删除第 ${page.index} 页？这一页的所有历史版本会一起删除，其余页面页码会自动重排。`)) return;
+    const wasDirty = dirtyRef.current;
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    dirtyRef.current = false;
+    const at = pages.findIndex((p) => p.id === page.id);
+    const target = pages[at + 1] || pages[at - 1] || null;
     try {
       await apiDelete(`/api/projects/${projectId}/pages/${page.id}`);
-      const rest = pages.filter((p) => p.id !== page.id);
-      setPages(rest);
-      go(rest.length ? `/p/${projectId}/p/${rest[0].id}` : `/p/${projectId}`);
+      refreshPages();
+      go(target ? `/p/${projectId}/p/${target.id}` : `/p/${projectId}`);
     } catch (err) {
+      if (wasDirty) scheduleSave();
       toast(err.message, 'bad');
     }
   }
@@ -508,6 +516,56 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
       // 换版本要顺带刷新 editBase，否则打开修图弹窗还是拿旧的那张图
       await reloadVersions(page.id);
       refreshPages();
+    } catch (err) {
+      toast(err.message, 'bad');
+    }
+  }
+
+  /** 把某个历史版本的版面 items 应用到当前页；只恢复版面，不改页面/项目设置 */
+  async function applyVersion(id) {
+    const cur = pageRef.current;
+    if (!cur) return;
+    if (saveTimer.current) {
+      clearTimeout(saveTimer.current);
+      saveTimer.current = null;
+    }
+    const before = JSON.stringify(cur);
+    try {
+      const data = await apiPost(`/api/projects/${projectId}/versions/apply`, { id, pageId: cur.id });
+      // 把应用前的版面压进撤销栈，Ctrl+Z 可以退回去
+      if (history.current[history.current.length - 1] !== before) {
+        history.current.push(before);
+        if (history.current.length > 80) history.current.shift();
+      }
+      const nextPage = data.page;
+      pageRef.current = nextPage;
+      setPage(nextPage);
+      setVersions(data.versions || []);
+      setCurrent(data.current || '');
+      setEditBase(data.editBase || null);
+      pageMtimeRef.current = Number(data.mtime || 0);
+      dirtyRef.current = false;
+      savingRef.current = false;
+      setSelection(null);
+      setApp({ page: nextPage });
+      refreshPages();
+      toast(`已应用 ${id} 的版面`);
+    } catch (err) {
+      if (dirtyRef.current) scheduleSave();
+      toast(err.message, 'bad');
+    }
+  }
+
+  async function deleteVersion(id) {
+    if (!page) return;
+    if (!confirm(`删除版本 ${id}？删除后不能恢复。`)) return;
+    try {
+      const data = await apiDelete(`/api/projects/${projectId}/versions/${id}`);
+      setVersions(data.versions || []);
+      setCurrent(data.current || '');
+      setEditBase(data.editBase || null);
+      refreshPages();
+      toast(`已删除版本 ${id}`);
     } catch (err) {
       toast(err.message, 'bad');
     }
@@ -637,7 +695,13 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
   const workbenchBody =
     tab === 'prompt'
       ? html`<${PromptPanel} compiled=${compiled} warnings=${warnings} page=${page} />`
-      : html`<${HistoryPanel} versions=${versions} current=${current} onPick=${pickVersion} />`;
+      : html`<${HistoryPanel}
+          versions=${versions}
+          current=${current}
+          onPick=${pickVersion}
+          onApply=${applyVersion}
+          onDelete=${deleteVersion}
+        />`;
 
   // 导出弹窗用的一行摘要：选了多少页、有没有没图会被跳过
   const exportSorted = [...pages].sort((a, b) => a.index - b.index);

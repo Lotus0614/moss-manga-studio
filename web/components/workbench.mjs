@@ -100,13 +100,14 @@ export function PromptPanel({ compiled, warnings, page }) {
   </div>`;
 }
 
-export function HistoryPanel({ versions, current, onPick }) {
+export function HistoryPanel({ versions, current, onPick, onApply, onDelete }) {
   const list = [...versions].reverse();
   const activeId = current || list[0]?.id;
   if (!list.length) return html`<div class="hint">这一页还没有生成过图片。点右上角「生成」。</div>`;
   return html`<div class="history-strip">
     ${list.map((v) => {
       const on = v.id === activeId;
+      const canApply = Boolean(v.hasLayout);
       return html`<div
         class=${cls('version', on && 'on')}
         key=${v.id}
@@ -119,6 +120,28 @@ export function HistoryPanel({ versions, current, onPick }) {
         <img src=${v.image} alt="" loading="lazy" title=${v.kind === 'edit' ? `修图版：${v.editPrompt || ''}` : '渲染版'} onClick=${() => onPick(v.id)} />
         <div class="vmeta">
           <b>${v.id}</b>${formatTime(v.at).slice(5)}
+        </div>
+        <div class="version-actions">
+          <button
+            type="button"
+            class="version-act"
+            disabled=${!canApply}
+            title=${canApply ? '把这一版的版面应用到当前页（只恢复框和文字，不改页面设置）' : '这个版本没有保存版面快照，不能应用'}
+            onClick=${(e) => {
+              e.stopPropagation();
+              if (canApply) onApply?.(v.id);
+            }}
+          >应用</button>
+          <button
+            type="button"
+            class="version-act danger"
+            title="删除这个版本"
+            aria-label="删除这个版本"
+            onClick=${(e) => {
+              e.stopPropagation();
+              onDelete?.(v.id);
+            }}
+          ><${Icon} name="trash" size=${12} /></button>
         </div>
       </div>`;
     })}

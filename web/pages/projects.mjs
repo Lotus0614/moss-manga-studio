@@ -60,7 +60,7 @@ export default function ProjectsPage() {
 
   async function remove(event, project) {
     event.stopPropagation();
-    if (!confirm(`删除项目「${project.name}」？页面与历史图会一起删掉。`)) return;
+    if (!confirm(`删除项目「${project.name}」？页面、历史版本与参考图会一起删掉。`)) return;
     try {
       await apiDelete(`/api/projects/${project.slug}`);
       toast('已删除');

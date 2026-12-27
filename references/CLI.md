@@ -160,7 +160,8 @@ manga character ref clear --id reina [--variant 15_nude]
 - 已知动漫 / 游戏角色 tag 直接写进 `--look`，没有单独的 tag 字段
 - `character ref generate --id X`：用当前普通工作流 + Layout JSON 生成基础参考人设图（放大半身 + 三视图），风格跟随项目默认画风；黑白 / 线稿会自动把颜色词换成明度词。基础图由代码自动拼 `completely nude`；`look` 只写人物永久外貌，不要写衣服 / 裸体 / 内衣
 - `character ref generate --id X --variant V`：生成变种人设图；角色已有基础图时自动参考基础图走 SnapRef 工作流，没有基础图时直接用文生图按文字画
-- 变种没有自己的参考图时，页面渲染回退基础图；`ref set` 可以上传现成图片，`ref clear` 清掉引用（图片文件保留在 `images/`）
+- 变种没有自己的参考图时，页面渲染回退基础图；`ref set` 可以上传现成图片，`ref clear` 清掉引用，没有其它引用的旧图一起从 `images/` 删除
+- `character remove` / `variant remove` 会同步清理所有页面：删角色清掉页面 `cast` 里该角色的条目、清掉 `character` 框的 `ref` 与 `variant`（保留框的版面）；删变种把 `cast` 里对应条目退回基础角色、清掉 `character` 框的 `variant`；不再被引用的参考图一并删除
 - 渲染时如果本页有可用的角色参考图，会自动切到 `config.snapref.name` 工作流并上传参考图；`manga render --no-ref` 可临时关闭参考图做对比
 
 - `--id` / `--variant` 只允许 ASCII，页面上用它们（网页里自动生成，不用手填）
@@ -207,6 +208,8 @@ manga page delete --page 3
 
 `--page` 接受页码（`3`）或页面 id（`p03`）。
 
+`page delete` 会删掉这一页的所有版本、版本快照和不再被引用的图片，其余页面保持原 `id` / 文件名、`index` 按剩余顺序重排为 `1..N`（`project.pages` 与版本记录里的 `pageIndex` 同步更新）。返回 `{ ok, pageId, removedVersions, pruned: { images, snapshots }, pages }`。
+
 `--summary` 输出紧凑大纲（每格一行），不带 `--summary` 输出完整 JSON。**给 AI 看用 `--summary`**，省上下文。
 
 补丁规则：
@@ -219,6 +222,21 @@ manga page delete --page 3
 ```json
 { "ok": false, "code": "scope", "error": "这些改动超出了允许范围（版面）：~ 格 pn_a 位置 ..." }
 ```
+
+---
+
+## version
+
+```bash
+manga version list [--page 3]
+manga version apply --id v004 [--page 3]
+manga version delete --id v004 [--page 3]
+```
+
+- `version list` 列出所有版本（带 `--page` 只看这一页）：`id` / 页面 / 类型 / 是否能应用 / 是否当前采用。
+- `version apply` 只把该版本保存的版面 `items` 恢复到页面（不改 `style`、`size`、`scene`、`cast`、`fidelity` 等页面 / 项目设置），并把这一页的当前采用图切到该版本。没有版面快照的旧版本会报错，不能应用。
+- `version delete` 删除一个版本及其 `versions/<id>.json`；删掉当前版时自动回退到该页最新剩余版本，没有版本则该页无采用图；没有其它引用的图片一并清理。版本号单调递增，删除后不复用。
+- 不带 `--page` 时按 `--id` 所属页面操作；带了 `--page` 而版本不属于该页会报错。
 
 ---
 
@@ -254,7 +272,7 @@ manga render --page 3 [--seed 123] [--steps 20] [--cfg 5] [--dry-run] [--no-ref]
 - `--no-ref`：临时关闭人物参考，强制走普通工作流（用于对比效果）。
 - 走人物参考时返回和版本记录都会带 `snapref` 快照；`versions/<id>.json` 也保留一份。
 - 失败时 `{ "ok": false, "code": "render", "error": "..." }`。
-- 同一页连续渲染会各存一版历史，不覆盖。
+- 同一页连续渲染会各存一版历史，不覆盖；每个新版本都会保存当时的页面 `items` 快照（`hasLayout: true`），可以在网页或 `manga version apply` 里应用。
 - 开着预览网页时，CLI 会**在开跑前先播报**（POST /api/tasks/external），所以网页浮窗里**一开始就能看到「生成中…」**（标「外部」），出完自动变「完成 · vXXX」并刷新对应页面。
   播报是尽力而为：服务器没开、端口不通都只是静默跳过，**不影响出图**。
 
@@ -293,6 +311,7 @@ manga edit --page 5 --prompt "把框里的气泡改成浅蓝色" --overlay marks
   Windows 下引号容易被吃掉，写成 `--marks @marks.json` 从文件读。
 - `--dry-run` 打印最终整句提示词和填好的图，不提交。
 - 失败时 `{ "ok": false, "code": "edit", "error": "..." }`。
+- 修图版同样保存当时的页面 `items` 快照，可以像渲染版一样应用。
 
 ---
 

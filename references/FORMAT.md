@@ -15,8 +15,8 @@ data    默认 config/archive（config.archive 或 --dir 可改）
 └── projects/<slug>/
     ├── project.json            # 项目 + 人物设定 + 页序
     ├── pages/p01.json          # 一页一个文件
-    ├── versions.json           # 渲染历史
-    ├── versions/<id>.json      # 该次渲染喂进去的 Moss JSON（只读）
+    ├── versions.json           # 渲染 / 修图历史
+    ├── versions/<id>.json      # 该版提示词 + 当时的版面 items 快照
     └── images/<sha256>.png
 ```
 
@@ -102,6 +102,7 @@ MOSS 原生格式的完整字段白名单、`canvas` / `tags` / `palette` 用法
 
 - 变种 `id` 规则同角色 `id`；同一角色内不许重复；**没有 `look` 的变种会被丢掉**
 - 变种顺序 = 界面里的顺序，**第一个是默认值**（勾选本页角色、`page cast add` 不写 `--variant` 时用它）
+- 删除角色：页面 `cast` 去掉该角色的条目，各页 `character` 框清掉 `ref` 与 `variant`（框的 `bbox` / `desc` 等版面保留）；删除变种：页面 `cast` 里指向它的条目退回基础角色（同角色同页去重），各页 `character` 框清掉 `variant`。没有其它引用的参考图随之清理
 
 改角色表用 CLI 或网页顶栏「角色表」，别手改 `project.json`：
 
@@ -141,6 +142,8 @@ node manga.mjs character list
     "items": [],
 }
 ```
+
+页面文件名固定 `pNN.json`。删除一页后其余页面保持原 `id` 与文件名，`index` 按剩余页序重排为 `1..N`，`project.pages` 与 `versions.json` 里的 `pageIndex` 同步更新；被删页面的所有版本、版本快照和不再被引用的图片一并清理。
 
 ### 2.1 页面字段
 
@@ -356,7 +359,7 @@ text 项可以用它标文字性质（`ui_text`、`calligraphy`）。只标「�
 1. `bbox` 四个整数，`x1<x2`、`y1<y2`
 2. `size` 是 16 的倍数
 3. 页面 id 形如 `p01`，项目 slug 是 ASCII
-4. 图片只增不改，文件名是内容 sha256
+4. 图片文件名是内容 sha256，同内容不重复写；清理时只删没有任何引用的图片（引用来源：`project.characters` 基础 / 变种 `ref.file` 与 `versions.json` 各版本的 `file` / `image` / `overlay`）
 5. item 的 `id` 稳定，改内容不换 id
 6. 类型必须在 `config/manga.mjs` 的 `TYPES` 里；`required` 字段不能空
 7. 非出血形状不能越界（越界是警告，出血形状除外）
@@ -379,11 +382,12 @@ text 项可以用它标文字性质（`ui_text`、`calligraphy`）。只标「�
 ```jsonc
 {
     "currentByPage": { "p01": "v003" },
+    "nextId": 5,                  // 下一个版本号，单调递增，删除版本后也不复用
     "items": [
-        { "id": "v003", "page": "p01", "image": "/media/<slug>/<sha>.png",
+        { "id": "v003", "page": "p01", "pageIndex": 1, "image": "/media/<slug>/<sha>.png",
           "kind": "render", "seed": 909507867, "width": 896, "height": 1152,
           "steps": 11, "cfg": 2, "sampler": "euler", "scheduler": "sgm_uniform",
-          "workflow": "moss-user.json", "ms": 18183,
+          "workflow": "moss-user.json", "ms": 18183, "hasLayout": true,
           "snapref": {
               "enabled": true, "workflow": "snapref.json", "mode": "Character",
               "multiCharacter": false, "fidelity": 0.85, "strength": 1,
@@ -391,8 +395,8 @@ text 项可以用它标文字性质（`ui_text`、`calligraphy`）。只标「�
                           "file": "<sha>.png", "weight": 1 } ]
           } },
 
-        { "id": "v004", "page": "p01", "image": "/media/<slug>/<sha>.png",
-          "kind": "edit", "base": "v003",
+        { "id": "v004", "page": "p01", "pageIndex": 1, "image": "/media/<slug>/<sha>.png",
+          "kind": "edit", "base": "v003", "hasLayout": true,
           "editPrompt": "把左上角气泡的尾巴删掉", "prompt": "包好的整句…",
           "workflow": "edit.json", "ms": 32400 },
     ],
@@ -402,8 +406,10 @@ text 项可以用它标文字性质（`ui_text`、`calligraphy`）。只标「�
 - `kind`：`render` 渲染 / `edit` 修图
 - `base`：修图出发的那一版，可能是 `render` 也可能是 `edit`（界面上会推荐从渲染版改，连续编辑容易偏移）
 - `overlay` + `marks`：修图时圈过区域才有——画好标记的整页图（存在 `images/`）和标记清单（`[{tool,color}]`）
-- 历史只读。切 `currentByPage` 只影响预览用哪一版，改不动已生成的图
-- `versions/<id>.json` 存着当次完整提示词（渲染是 `promptJson`，修图是 `editPrompt` + 包好的 `prompt`）；走人物参考的渲染还会存 `snapref` 快照（用了哪些参考图、模式、强度）
+- `versions/<id>.json` 存着当次完整提示词（渲染是 `promptJson`，修图是 `editPrompt` + 包好的 `prompt`）和当时的页面 `items` 快照；走人物参考的渲染还会存 `snapref` 快照（用了哪些参考图、模式、强度）
+- `hasLayout: true`：这个版本带 `items` 快照，可以「应用版本」。应用只把快照里的 `items` 写回页面并把 `currentByPage` 切到这一版，页面 / 项目设置（`style`、`size`、`scene`、`cast`、`fidelity` 等）保持当前值；没有 `hasLayout` 的旧版本不能应用
+- 切 `currentByPage` 只影响预览和修图基准用哪一版，不改图片。删除版本会清理它的 `versions/<id>.json` 和不再被引用的图片；删掉当前版时回退到该页最新剩余版本，没有版本则该页无采用图
+- 删除页面会删掉该页所有版本和版本快照；没有任何引用的图片才会从 `images/` 物理删除
 
 ## 13. 扩展：config/manga.mjs
 

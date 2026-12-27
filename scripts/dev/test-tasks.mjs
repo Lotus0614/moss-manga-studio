@@ -226,5 +226,69 @@ await test('事件带自增 seq，客户端能发现漏事件', async () => {
   assert.equal(tasks.lastSeq(), 4);
 });
 
+await test('cancelFor：取消某页排队任务，别的页和正在跑的不受影响', async () => {
+  const tasks = createTasks();
+  const ran = [];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const running = tasks.add({ project: 'p', page: 'p01' });
+  tasks.enqueue(running, async () => {
+    ran.push('p01');
+    await gate;
+    return {};
+  });
+  const p02 = tasks.add({ project: 'p', page: 'p02' });
+  const p03 = tasks.add({ project: 'p', page: 'p03' });
+  const other = tasks.add({ project: 'q', page: 'p02' });
+  tasks.enqueue(p02, async () => { ran.push('p02'); return {}; });
+  tasks.enqueue(p03, async () => { ran.push('p03'); return {}; });
+  tasks.enqueue(other, async () => { ran.push('q/p02'); return {}; });
+
+  const cancelled = tasks.cancelFor('p', 'p02');
+  assert.equal(cancelled, 1);
+  assert.equal(tasks.get(p02.id).status, 'error');
+  assert.equal(tasks.get(p02.id).error, '页面已删除');
+  assert.equal(tasks.get(running.id).status, 'running', '在跑的任务不在 cancelFor 里取消');
+  assert.equal(tasks.get(p03.id).status, 'queued');
+  assert.equal(tasks.get(other.id).status, 'queued');
+  assert.equal(tasks.activeFor('p', 'p02'), false);
+
+  release();
+  await sleep(40);
+  assert.deepEqual(ran, ['p01', 'p03', 'q/p02']);
+  assert.equal(tasks.get(p03.id).status, 'done');
+  assert.equal(tasks.get(other.id).status, 'done');
+});
+
+await test('dropProject：清掉项目的排队与历史任务，正在跑的其他项目照常推进', async () => {
+  const tasks = createTasks();
+  const ran = [];
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const running = tasks.add({ project: 'a', page: 'p01' });
+  tasks.enqueue(running, async () => {
+    ran.push('a/p01');
+    await gate;
+    return {};
+  });
+  const bQueued = tasks.add({ project: 'b', page: 'p01' });
+  const aNext = tasks.add({ project: 'a', page: 'p02' });
+  tasks.enqueue(bQueued, async () => { ran.push('b/p01'); return {}; });
+  tasks.enqueue(aNext, async () => { ran.push('a/p02'); return {}; });
+  tasks.add({ project: 'b', page: 'p02', source: 'agent', status: 'done', versionId: 'v001' });
+
+  const removed = tasks.dropProject('b');
+  assert.equal(removed, 2, '清掉 1 条排队 + 1 条历史');
+  assert.equal(tasks.get(bQueued.id), null);
+  assert.equal(tasks.activeFor('b', 'p01'), false);
+  assert.equal(tasks.get(running.id).status, 'running');
+  assert.ok(tasks.list().every((t) => t.project !== 'b'));
+
+  release();
+  await sleep(40);
+  assert.deepEqual(ran, ['a/p01', 'a/p02']);
+  assert.equal(tasks.get(aNext.id).status, 'done');
+});
+
 console.log(`\n${passed} 通过，${failures.length} 失败`);
 if (failures.length) process.exitCode = 1;

@@ -127,7 +127,19 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
 
   const add = () =>
     setList((prev) => [...prev, { id: nextId(prev, 'char'), name: '', look: '', variants: [] }]);
-  const remove = (index) => setList((prev) => prev.filter((_, i) => i !== index));
+  const remove = (index) => {
+    const char = rows[index];
+    if (!char) return;
+    const label = char.name || char.id;
+    if (
+      !confirm(
+        `删除角色「${label}」？保存后会清掉页面对这个角色的选择（角色框保留版面），没有其它引用的参考图也会一起删掉。`
+      )
+    ) {
+      return;
+    }
+    setList((prev) => prev.filter((_, i) => i !== index));
+  };
 
   const addVariant = (index) => {
     const char = rows[index];
@@ -147,12 +159,20 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
   const removeVariant = (index, vIndex) => {
     const char = rows[index];
     const variant = char?.variants?.[vIndex];
+    if (!char || !variant) return;
+    const label = variant.name || variant.id;
+    if (
+      !confirm(
+        `删除变种「${label}」？保存后页面里选了这个变种的地方会退回基础角色，没有其它引用的参考图也会一起删掉。`
+      )
+    ) {
+      return;
+    }
     setList((prev) =>
       prev.map((c, i) =>
         i === index ? { ...c, variants: (c.variants || []).filter((_, j) => j !== vIndex) } : c,
       ),
     );
-    if (!char || !variant) return;
     const key = charKey(char, index);
     setActiveTab((tabs) => {
       if (tabs[key] !== variant.id) return tabs;
@@ -272,7 +292,7 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
     });
     try {
       await persist(nextRows, { close: false });
-      toast('已清除参考图（保存后生效）');
+      toast('已清除参考图');
     } catch (err) {
       toast(err.message, 'bad');
     }

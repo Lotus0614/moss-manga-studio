@@ -156,7 +156,8 @@ node manga.mjs render --page 1
 - **CLI 出的图也会出现在这个浮窗里**（标「外部」）：CLI 会在开跑前播报，所以**渲染过程中**网页就能看到「生成中…」；播报失败不影响出图
 - 需要时运行 `node manga.mjs open` 打开浏览器
 - 图片文件路径作为备选提一句：`data/projects/<slug>/images/<sha>.png`
-- 用户可以在网页里拖版面、改台词、切历史版本，改动会存回页面 JSON
+- 用户可以在网页里拖版面、改台词、切历史版本、应用版本（只恢复版面 `items`）或删除版本，改动会存回页面 JSON
+- 删除页面的历史版本会一起删掉，其余页面页码自动重排（`index` 重排，`id` / 文件名不变）
 
 出图一页 30–40 秒是正常的；同一页连续渲染各存一版历史、不覆盖。
 
@@ -199,6 +200,10 @@ node manga.mjs render --page 1 [--seed 42] [--no-ref]
 node manga.mjs render --page 1 --dry-run             # 只看编译校验与填好的工作流，不出图
 node manga.mjs edit --page 1 --prompt "…"            # 修图
 node manga.mjs page set --page 1 --file patch.json   # 只改一条
+node manga.mjs page delete --page 1                  # 删除页面并重排其余页码
+node manga.mjs version list [--page 1]               # 历史版本列表
+node manga.mjs version apply --id v001 [--page 1]    # 只恢复该版版面 items 并采用该版图
+node manga.mjs version delete --id v001 [--page 1]   # 删除版本与不再被引用的图片
 node manga.mjs serve [--port 5123]                   # 幂等：在跑就只回报地址
 node manga.mjs open  [--port 5123]                   # 在浏览器里打开预览
 node manga.mjs stop

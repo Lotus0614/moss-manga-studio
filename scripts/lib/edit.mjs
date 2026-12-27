@@ -10,7 +10,7 @@ import { pageSize } from '../../core/manga-doc.mjs';
 import { describeWorkflow } from '../../core/placeholders.mjs';
 import { comfyFromSettings } from './comfy.mjs';
 import { readWorkflow, fillWorkflow, pickSeed } from './workflow.mjs';
-import { getVersions, currentOf, imageBytes, saveImage, addVersion } from './archive.mjs';
+import { getVersions, currentOf, imageBytes, saveImage, addVersion, getPage, pruneUnusedAssets } from './archive.mjs';
 
 /** 编辑工作流必须提供的三个占位符：参考图 + 指令 + 种子（种子写死会让连续修图发糊） */
 export const EDIT_PARAMS = ['prompt', 'image', 'seed'];
@@ -117,6 +117,13 @@ export async function editPage({ dir, configDir, slug, project, page, config, op
   const prepared = await prepareEdit({ dir, configDir, project, page, config, opts });
   if (!prepared.ok) throw Object.assign(new Error(prepared.error), { code: 'edit' });
 
+  // 排队 / 修图期间页面可能被删掉：别给已删页面保存图片或写版本
+  const ensurePage = async () => {
+    const current = await getPage(dir, slug, page.id).catch(() => null);
+    if (!current) throw new Error(`第 ${page.index} 页已被删除，本次修图没有保存`);
+  };
+  await ensurePage();
+
   const client = comfyFromSettings(config);
   // 涂鸦图（画好标记的那张）由调用方给；没有就用这一版的渲染图
   const overlay = Buffer.isBuffer(opts.overlay) && opts.overlay.length ? opts.overlay : null;
@@ -139,8 +146,20 @@ export async function editPage({ dir, configDir, slug, project, page, config, op
   if (!output) throw new Error('ComfyUI 没有返回任何图片（编辑工作流里得有一个保存图片的节点）');
 
   const bytes = await client.view({ filename: output.filename, subfolder: output.subfolder, type: output.type });
+  try {
+    await ensurePage();
+  } catch (err) {
+    await pruneUnusedAssets(dir, slug).catch(() => {});
+    throw err;
+  }
   const outExt = (output.filename.split('.').pop() || 'png').toLowerCase();
   const stored = await saveImage(dir, slug, bytes, outExt);
+  try {
+    await ensurePage();
+  } catch (err) {
+    await pruneUnusedAssets(dir, slug).catch(() => {});
+    throw err;
+  }
 
   const version = await addVersion(dir, slug, {
     page: page.id,
@@ -149,6 +168,7 @@ export async function editPage({ dir, configDir, slug, project, page, config, op
     file: stored.file,
     hash: stored.hash,
     kind: 'edit',
+    items: JSON.parse(JSON.stringify(page.items || [])),
     base: prepared.base.id,
     editPrompt: String(opts.prompt || '').trim(),
     prompt: prepared.prompt,

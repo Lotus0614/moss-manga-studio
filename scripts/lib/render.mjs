@@ -6,7 +6,7 @@ import { planPageReferences, SNAPREF_INSTALL_URL } from '../../core/references.m
 import { collectDefaults } from '../../core/placeholders.mjs';
 import { comfyFromSettings } from './comfy.mjs';
 import { readWorkflow, buildValues, fillWorkflow, checkWorkflow } from './workflow.mjs';
-import { saveImage, addVersion, imageBytes } from './archive.mjs';
+import { saveImage, addVersion, imageBytes, getPage, pruneUnusedAssets } from './archive.mjs';
 
 export async function prepareRender({ dir, configDir = dir, project, page, config, opts = {} }) {
   const compiled = compilePage(page, project);
@@ -140,6 +140,13 @@ export async function renderPage({ dir, configDir, slug, project, page, config, 
   const prepared = await prepareRender({ dir, configDir, project, page, config, opts });
   if (!prepared.ok) throw Object.assign(new Error(prepared.error), { warnings: prepared.warnings });
 
+  // 排队 / 出图期间页面可能被删掉：别给已删页面保存图片或写版本
+  const ensurePage = async () => {
+    const current = await getPage(dir, slug, page.id).catch(() => null);
+    if (!current) throw new Error(`第 ${page.index} 页已被删除，本次出图没有保存`);
+  };
+  await ensurePage();
+
   const client = comfyFromSettings(config);
   // 角色参考图：传到 ComfyUI input/moss_ref/，路径和工作流里填的 reference_N 一致
   for (const upload of prepared.uploads || []) {
@@ -156,8 +163,15 @@ export async function renderPage({ dir, configDir, slug, project, page, config, 
   if (!image) throw new Error('ComfyUI 没有返回任何图片（工作流里需要一个 SaveImage 之类节点）');
 
   const buffer = await client.view({ filename: image.filename, subfolder: image.subfolder, type: image.type });
+  await ensurePage();
   const ext = (image.filename.split('.').pop() || 'png').toLowerCase();
   const stored = await saveImage(dir, slug, buffer, ext);
+  try {
+    await ensurePage();
+  } catch (err) {
+    await pruneUnusedAssets(dir, slug).catch(() => {});
+    throw err;
+  }
 
   const version = await addVersion(dir, slug, {
     page: page.id,
@@ -166,6 +180,7 @@ export async function renderPage({ dir, configDir, slug, project, page, config, 
     file: stored.file,
     hash: stored.hash,
     kind: 'render',
+    items: JSON.parse(JSON.stringify(page.items || [])),
     promptJson: prepared.compiled.json,
     seed: prepared.values.seed,
     width: prepared.values.width,

@@ -978,6 +978,28 @@ a { color: inherit; }
 .version img { width: 100%; aspect-ratio: 3 / 5; object-fit: cover; display: block; background: var(--grey); cursor: pointer; }
 .version .vmeta { padding: 4px 6px; font-family: var(--mono); font-size: 9px; color: var(--mid); letter-spacing: 0.04em; }
 .version .vmeta b { color: var(--ink); display: block; font-size: 9.5px; }
+.version-actions { display: flex; gap: 4px; padding: 0 6px 6px; }
+.version-act {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--mid);
+  font: inherit;
+  font-size: 10px;
+  line-height: 20px;
+  cursor: pointer;
+}
+.version-act:hover:not(:disabled) { color: var(--ink); border-color: var(--faint); }
+.version-act:disabled { opacity: 0.45; cursor: not-allowed; }
+.version-act.danger { flex: none; width: 24px; padding: 0; }
+.version-act.danger:hover { color: var(--danger); border-color: var(--danger); }
 
 
 /* ---------------------------------------------------------------- 聊天 */

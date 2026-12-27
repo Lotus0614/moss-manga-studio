@@ -47,9 +47,9 @@ data/                     存档（.gitignore）
   projects/<slug>/
     project.json          项目、角色表、页序、项目级 params
     pages/pNN.json        每页一份页面文档
-    versions.json         版本列表 + currentByPage
-    versions/<id>.json    该版完整提示词快照（渲染 promptJson / 修图 editPrompt + prompt）
-    images/<sha256>.<ext> 生成图、参考图、涂鸦图，按内容哈希命名
+    versions.json         版本列表 + currentByPage + nextId
+    versions/<id>.json    该版提示词快照（渲染 promptJson / 修图 editPrompt + prompt）与页面 items 快照
+    images/<sha256>.<ext> 生成图、参考图、涂鸦图，按内容哈希命名，无引用才清理
 
 examples/workflows/       内置 ComfyUI 工作流模板：MOSS_IMAGE_API / MOSS_IMAGE_SNAPREF_API / QEWN_MANGA_API
 
@@ -137,13 +137,13 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
   2. `planPageReferences({ page, project, opts })`（`core/references.mjs`）：只读 `page.cast` 与项目角色表；变种参考图优先、缺失回退基础图；`opts.noRef` 或 `project.useRefs === false` 时关闭；最多 8 张；产出 `reference_1..8` / `weight_1..8` / `enable_snapref` / `multi_character` / `mix_roles` 以及页面级 `fidelity`。
   3. 选工作流：有参考图 → `config.snapref.name`（未单配时要求当前工作流自带 SnapRef 占位符）；无参考图 → `config.workflow.name`。修图工作流（含 `{{image}}`）会被识别出来并拒绝用于渲染。
   4. 填参优先级：代码自动值（`prompt`、`width`、`height`、`seed` 与 SnapRef 自动项）> `project.params` > `config.params` > 工作流占位符默认值。
-- `renderPage()`：把参考图上传到 ComfyUI `input/moss_ref/<sha 文件名>` → `ComfyClient.run()` → 取第一张输出图 → 按 sha256 存 `images/` → `addVersion(kind: 'render', promptJson, seed, width, height, params, snapref, workflow, comfyPromptId, ms)`。
+- `renderPage()`：把参考图上传到 ComfyUI `input/moss_ref/<sha 文件名>` → `ComfyClient.run()` → 取第一张输出图 → 按 sha256 存 `images/` → `addVersion(kind: 'render', items, promptJson, seed, width, height, params, snapref, workflow, comfyPromptId, ms)`。保存前会确认页面仍存在（被删则清理无引用图片后报错，不给已删页面写版本）。
 
 ### 2.3 修图
 
 - 入口：CLI `editPage()` 或服务器 `POST /api/projects/:slug/pages/:pageId/edit`（服务器入任务队列）。
 - `prepareEdit()`（`scripts/lib/edit.mjs`）：读 `config.edit.name`；基准版 = 该页当前采用版本（`sourceVersion()`，没有采用记录时取最后一版）；提示词由 `buildEditPrompt({ request, marks })` 按 `config/manga.mjs` 的 `EDIT` 模板包装；编辑工作流需要 `{{prompt}}`、`{{image}}`、`{{seed}}`。
-- `editPage()`：把网页传来的涂鸦合成图（`overlay`）或基准版原图上传 ComfyUI；取输出图存 `images/`；`addVersion(kind: 'edit', base, editPrompt, prompt, overlay, marks, ...)`。涂鸦图同样按内容哈希存进 `images/`。
+- `editPage()`：把网页传来的涂鸦合成图（`overlay`）或基准版原图上传 ComfyUI；取输出图存 `images/`；`addVersion(kind: 'edit', items, base, editPrompt, prompt, overlay, marks, ...)`。涂鸦图同样按内容哈希存进 `images/`。和渲染一样，保存前确认页面仍存在。
 
 ### 2.4 角色参考人设图
 
@@ -157,8 +157,10 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 ### 2.5 存档、版本
 
 - 存档读写集中在 `scripts/lib/archive.mjs`。每次 `savePage()`：归一化 → 用 `diffPage()` 生成语义 ops → 有差异时写 `pages/pNN.json`；没有差异不写。
-- 读取页面时 `--page 3` 与 `--page p03` 都解析到同一页；文件名固定 `pNN.json`，页序存在 `project.pages`。
-- 版本：`versions.json` 存 `{ currentByPage, items }`；`addVersion()` 追加 `vNNN` 并把该页当前版切到新版本；`setCurrentVersion()` 只切采用版本，不改图。`versions/<id>.json` 保存可复盘的提示词快照（渲染 `promptJson`，修图 `editPrompt` + `prompt`，以及 `snapref` 快照）。
+- 读取页面时 `--page 3` 与 `--page p03` 都解析到同一页；文件名固定 `pNN.json`，页序存在 `project.pages`。删除页面（`removePage()`）保持剩余页面 `id` / 文件名不变，`index` 重排为 `1..N`，同步 `project.pages` 与 `versions.json` 的 `pageIndex`，删掉该页版本、版本快照并用 `pruneUnusedAssets()` 清掉无引用图片；`reorderPages()` 也同步 `pageIndex`。
+- 版本：`versions.json` 存 `{ currentByPage, items, nextId }`；`addVersion()` 按 `nextId` 追加 `vNNN`（删版本后不复用）并把该页当前版切到新版本；带 `items` 的版本在摘要里标 `hasLayout: true`，并在 `versions/<id>.json` 保存提示词快照（渲染 `promptJson`，修图 `editPrompt` + `prompt`，以及 `snapref` 快照）和当时的页面 `items`。`setCurrentVersion()` 只切采用版本；`applyVersion()` 只把快照 `items` 写回页面并切采用版本（不改页面 / 项目设置，无快照报错）；`removeVersion()` 删除版本与快照，当前版被删时回退到该页最新剩余版本。
+- 资源清理：`pruneUnusedAssets()` 删除 `images/` 里无引用的图片和 `versions/` 里无对应版本的孤立快照；引用来自角色基础 / 变种 `ref.file` 与每个版本的 `file` / `image` / `overlay` 文件名。删除页面、删除版本、清除参考图、替换参考图与角色表保存后都会调用。
+- 角色级联：`cascadeCharacterChanges(before, after)` 对比角色表前后差异，清理页面 `cast` 与 `character` 框引用（删角色清 `ref` / `variant` 保留版面；删变种把 `cast` 退回基础角色、清 character 框 `variant`）。CLI 与服务器保存角色表时调用。
 - 图片：`saveImage()` 按内容 sha256 命名，通过 `/media/<slug>/<file>` 访问，同内容不重复写。
 
 ### 2.6 服务器、任务与实时刷新
@@ -166,10 +168,10 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 - `server.mjs` 启动时解析配置根 / 存档根、读取配置、挂存档监听，并写 `data/server.json` 供 CLI 播报器发现端口。
 - 路由分组：
   - 配置与工作流：`/api/config`、`/api/comfy/models`、`/api/workflows`、`/api/workflows/:name`（GET 带占位符检查，PUT 保存）。
-  - 项目与页面：`/api/projects`、`/api/projects/:slug`、`/api/projects/:slug/pages`、`/api/projects/:slug/pages/:pageId`（GET / PUT / DELETE；PUT 默认按 item id 合并，`replaceItems: true` 整体替换）、`.../compile|render|edit`、`.../refs/generate|upload`、`.../versions/current`。
+  - 项目与页面：`/api/projects`、`/api/projects/:slug`（PUT 带 `characters` 时归一化保存并执行角色级联与资源清理；DELETE 清理该项目任务与内存会话并递归删目录）、`/api/projects/:slug/pages`、`/api/projects/:slug/pages/:pageId`（GET / PUT / DELETE；PUT 默认按 item id 合并，`replaceItems: true` 整体替换；DELETE 取消该页排队任务、返回重排后的页面与清理数量）、`.../compile|render|edit`、`.../refs/generate|upload`、`.../versions/current`、`.../versions/apply`（POST `{ pageId, id }`）、`.../versions/:id`（DELETE）。
   - 状态与同步：`/api/tasks`（`/api/jobs` 别名）、`/api/tasks/external`（CLI 播报）、`/api/revision`（存档指纹）、`/api/stream`（SSE）。
   - 静态资源：`web/`、`/media/<slug>/<file>`、`/config/*`、`/core/*`（后两者把 config 与 core 模块直接供给浏览器 import）。
-- 任务队列：`scripts/lib/tasks.mjs` 单并发。网页的生成 / 修图在服务器入队执行；CLI 的 `render` / `edit` 通过 `scripts/lib/reporter.mjs` 向 `/api/tasks/external` 播报 `start` / `beat` / `done` / `fail`（服务器不可达时静默跳过）；文件监听会把新出现的版本补成 `source: 'agent'` 的完成任务。
+- 任务队列：`scripts/lib/tasks.mjs` 单并发。网页的生成 / 修图在服务器入队执行；CLI 的 `render` / `edit` 通过 `scripts/lib/reporter.mjs` 向 `/api/tasks/external` 播报 `start` / `beat` / `done` / `fail`（服务器不可达时静默跳过）；文件监听会把新出现的版本补成 `source: 'agent'` 的完成任务。`cancelFor(project, page?)` 把排队中的任务标为失败（页面 / 项目已删除），`dropProject(project)` 清掉该项目的排队与历史任务；在跑的任务由 `renderPage` / `editPage` 在落盘前检查目标页面是否仍存在。
 - 实时刷新：`server.mjs` 递归监听存档（去抖 300ms），变化时通过 SSE 推 `archive`；`web/tasks.mjs` 接收 `snapshot` / `task` / `archive` / `resync` 事件；`web/realtime.mjs` 的 `useLivePage` 综合 task 事件、archive 事件（比较页面 `mtime`）、断线重连和每 5 秒的 `/api/revision` 轮询，避开用户正在编辑或保存的页面，保存完成后补拉。
 - 编辑器自动保存：`mutate()` 后 600ms 防抖 `PUT` 整页（`replaceItems: true`）；Canvas 拖拽过程中只更新局部 bbox，松手保存。网页直接 import `config/manga.mjs` 与 `core/*` 本地计算编译预览；改后端模块或 `config/manga.mjs` 后重启预览服务，改纯前端静态文件刷新页面即可。
 
@@ -177,7 +179,7 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 
 - 路由（`web/lib.mjs`）：`#/projects`、`#/p/<projectId>/p/<pageId>`。
 - `web/app.mjs`：顶栏（项目列表 / 角色表 / 项目设置 / 主题 / 设置）、全局弹窗、`TaskDock`，并连接全站共享的任务 SSE。
-- `web/pages/editor.mjs`：持有 `project` / `pages` / `page` / `versions` / `current` / `editBase` / `selection`；负责加载、本地撤销历史、复制粘贴、自动保存、生成 / 修图提交、切历史版本、导出、左侧工作台，并把数据传给 `Canvas`、`ItemForm`、`PagePanel`、`Workbench`。
+- `web/pages/editor.mjs`：持有 `project` / `pages` / `page` / `versions` / `current` / `editBase` / `selection`；负责加载、本地撤销历史、复制粘贴、自动保存、生成 / 修图提交、切历史版本、应用版本（只恢复 `items`，入撤销栈）、删除版本、删除页面（跳到原位置后一页，没有则前一页）、导出、左侧工作台，并把数据传给 `Canvas`、`ItemForm`、`PagePanel`、`Workbench`。
 - 属性表单由字段声明驱动：`item-form.mjs` 渲染 item 字段，`page-panel.mjs` 渲染 `PAGE` 字段与「本页角色」，`settings-modal.mjs` / `project-settings.mjs` 按工作流占位符生成参数表单。
 
 ## 3. 改动入口
@@ -261,7 +263,8 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 
 - 存档格式的事实来源是 `scripts/lib/archive.mjs`（文件布局、目录命名）与 `core/manga-doc.mjs`（页面对象形状）。
 - 旧数据必须能在 `normalizePage()` / `normalizeItem()` 里读进来；破坏性格式变更时提升 `SCHEMA_VERSION` 并写迁移分支，同时更新 `references/FORMAT.md` 与 `core/self-test.mjs`。
-- 版本记录里的字段由 `scripts/lib/render.mjs` / `edit.mjs` 组装，`archive.mjs` 的 `addVersion()` 落盘；改字段时同步 `web/components/workbench.mjs`（历史展示）与 `server.mjs` 的页面 GET 返回。
+- 版本记录里的字段由 `scripts/lib/render.mjs` / `edit.mjs` 组装，`archive.mjs` 的 `addVersion()` 落盘；改字段时同步 `web/components/workbench.mjs`（历史展示）与 `server.mjs` 的 `pageState()` 返回。
+- 删除资产一律经 `pruneUnusedAssets()` 判定引用：不要直接 `rm` 单张图片，共享图片可能还被其它页面版本或参考图引用。
 
 ### 4.8 改提示词方言
 
@@ -283,7 +286,7 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 | Bubble item | `page.items[]` | `type: 'bubble'`、`bbox`、`kind`、`text`、`desc`、`vertical?`（内部还保留 `size` 字号）+ 公共字段 |
 | Native item | `page.items[]` | `type: 'native'`、`bbox`、`label: 'object' \| 'character' \| 'text'`、`text?`、`caption?` + 公共字段 |
 | 公共 item 字段 | 所有 item | `id`、`note?`、`caption?`、`tags?`、`palette?` |
-| Version | `versions.json` 的 `items[]` | `id: 'vNNN'`、`at`、`kind: 'render' \| 'edit'`、`page`、`pageIndex`、`image`、`file`、`hash`、`seed`、`width`、`height`、`params`、`workflow`、`ms`、`snapref?`；修图另有 `base`、`editPrompt`、`prompt`、`overlay?`、`marks?` |
+| Version | `versions.json` 的 `items[]` | `id: 'vNNN'`、`at`、`kind: 'render' \| 'edit'`、`page`、`pageIndex`、`image`、`file`、`hash`、`seed`、`width`、`height`、`params`、`workflow`、`ms`、`hasLayout?`、`snapref?`；修图另有 `base`、`editPrompt`、`prompt`、`overlay?`、`marks?`。`versions.json` 顶层另有 `currentByPage` 与单调递增的 `nextId` |
 
 ## 6. 测试与自检
 
@@ -293,10 +296,10 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 | `core/self-test.mjs` | 坐标换算、编译与 summary、校验、角色 / cast / 变种、占位符引擎、反编译、修图提示词等 |
 | `tools/test-export.mjs` | PDF 结构、ZIP 打包、页码范围等导出辅助函数 |
 | `tools/test-update.mjs` | 版本比较与 `checkUpdate()` 的远程 / 离线 / 缓存分支 |
-| `scripts/dev/test-archive.mjs` | 存档读写、版本、diff（不连 ComfyUI） |
+| `scripts/dev/test-archive.mjs` | 存档读写、版本、diff、删除页面重排、版本应用 / 删除、资源清理、角色级联（不连 ComfyUI） |
 | `scripts/dev/test-edit.mjs` | 修图预检、基准版、标记提示词、上传 / 排队 / 取图（假 ComfyUI） |
 | `scripts/dev/test-snapref.mjs` | SnapRef 参考图计划、权重 / fidelity、参考人设图 |
-| `scripts/dev/test-tasks.mjs` | 任务表与队列状态流转（可单独运行，未包含在 `npm test`） |
+| `scripts/dev/test-tasks.mjs` | 任务表与队列状态流转、按页 / 项目取消与清理 |
 | `scripts/dev/test-reporter.mjs` | CLI 播报器与假服务器（可单独运行，未包含在 `npm test`） |
 | `node manga.mjs doctor --json` | 运行环境与配置体检（ComfyUI 连通、工作流占位符、SnapRef 节点 / 适配器、更新检查） |
 

@@ -29,6 +29,10 @@ import {
   getVersions,
   currentOf,
   setCurrentVersion,
+  removeVersion,
+  applyVersion,
+  pruneUnusedAssets,
+  cascadeCharacterChanges,
 } from './scripts/lib/archive.mjs';
 import { listWorkflows, readWorkflow, saveWorkflow, checkWorkflow } from './scripts/lib/workflow.mjs';
 import { renderPage } from './scripts/lib/render.mjs';
@@ -303,6 +307,23 @@ async function pageMtime(slug, pageId) {
   }
 }
 
+/** 页面 + 本页版本列表：GET page 与版本操作共用同一份返回结构 */
+async function pageState(slug, pageId) {
+  const page = await getPage(ARCHIVE, slug, pageId);
+  if (!page) return null;
+  const store = await getVersions(ARCHIVE, slug);
+  const items = store.items.filter((v) => v.page === page.id);
+  // 修图用「当前采用的那一版」
+  const base = sourceVersion(store, page.id);
+  return {
+    page,
+    versions: items,
+    current: currentOf(store, page.id),
+    editBase: base ? { id: base.id, image: base.image, kind: base.kind || 'render' } : null,
+    mtime: await pageMtime(slug, page.id),
+  };
+}
+
 async function revisionStamp(slug) {
   const slugs = slug ? [slug] : (await listProjects(ARCHIVE).catch(() => [])).map((p) => p.slug);
   const parts = [];
@@ -522,12 +543,25 @@ async function route(req, res, url) {
         if (Array.isArray(payload.canvas)) project.canvas = payload.canvas;
         if (typeof payload.useRefs === 'boolean') project.useRefs = payload.useRefs;
         if (payload.params) project.params = { ...(project.params || {}), ...payload.params };
-        if (Array.isArray(payload.characters)) project.characters = normalizeCharacters(payload.characters);
+        const beforeCharacters = normalizeCharacters(project.characters);
+        let nextCharacters = null;
+        if (Array.isArray(payload.characters)) {
+          nextCharacters = normalizeCharacters(payload.characters);
+          project.characters = nextCharacters;
+        }
         await saveProject(ARCHIVE, project);
+        // 角色表保存：删除的角色 / 变种要清掉页面引用，替换或清除的参考图要清理旧图
+        if (nextCharacters) {
+          await cascadeCharacterChanges(ARCHIVE, slug, beforeCharacters, nextCharacters);
+          await pruneUnusedAssets(ARCHIVE, slug);
+        }
         return json(res, 200, project);
       }
       if (method === 'DELETE') {
+        tasks.dropProject(slug);
+        knownVersions.delete(slug);
         await removeProject(ARCHIVE, slug);
+        bus.emit('resync', { reason: 'project-deleted', at: new Date().toISOString() });
         return json(res, 200, { ok: true });
       }
     }
@@ -555,6 +589,42 @@ async function route(req, res, url) {
       const payload = await body(req);
       const store = await setCurrentVersion(ARCHIVE, slug, String(payload.pageId || ''), String(payload.id || ''));
       return json(res, 200, store);
+    }
+
+    if (rest === 'versions/apply' && method === 'POST') {
+      const payload = await body(req);
+      const pageId = safe(payload.pageId || '');
+      const versionId = safe(payload.id || '');
+      if (!pageId || !versionId) return fail(res, 400, '缺少 pageId / id');
+      await applyVersion(ARCHIVE, slug, pageId, versionId);
+      await rememberVersions(slug);
+      const state = await pageState(slug, pageId);
+      if (!state) return fail(res, 404, '页面不存在');
+      return json(res, 200, state);
+    }
+
+    const versionMatch = rest.match(/^versions\/([^/]+)$/);
+    if (versionMatch && method === 'DELETE') {
+      const versionId = safe(versionMatch[1]);
+      const store = await getVersions(ARCHIVE, slug);
+      const picked = store.items.find((v) => v.id === versionId);
+      if (!picked) return fail(res, 404, '版本不存在');
+      const result = await removeVersion(ARCHIVE, slug, picked.page, versionId);
+      await rememberVersions(slug);
+      const state = await pageState(slug, picked.page);
+      if (!state) {
+        return json(res, 200, {
+          ok: true,
+          pageId: picked.page,
+          versions: [],
+          current: '',
+          editBase: null,
+          mtime: 0,
+          removed: result.removed.id,
+          pruned: result.pruned,
+        });
+      }
+      return json(res, 200, { ...state, removed: result.removed.id, pruned: result.pruned });
     }
 
     if (rest === 'refs/generate' && method === 'POST') {
@@ -694,17 +764,9 @@ async function route(req, res, url) {
       }
 
       if (method === 'GET') {
-        const store = await getVersions(ARCHIVE, slug);
-        const items = store.items.filter((v) => v.page === page.id);
-        // 修图用「当前采用的那一版」
-        const base = sourceVersion(store, page.id);
-        return json(res, 200, {
-          page,
-          versions: items,
-          current: currentOf(store, page.id),
-          editBase: base ? { id: base.id, image: base.image, kind: base.kind || 'render' } : null,
-          mtime: await pageMtime(slug, page.id),
-        });
+        const state = await pageState(slug, page.id);
+        if (!state) return fail(res, 404, '页面不存在');
+        return json(res, 200, state);
       }
       if (method === 'PUT') {
         const payload = await body(req);
@@ -723,8 +785,10 @@ async function route(req, res, url) {
         return json(res, 200, { ...saved.page, mtime: await pageMtime(slug, page.id) });
       }
       if (method === 'DELETE') {
-        await removePage(ARCHIVE, slug, page.id);
-        return json(res, 200, { ok: true });
+        const cancelledTasks = tasks.cancelFor(slug, page.id);
+        const removed = await removePage(ARCHIVE, slug, page.id);
+        await rememberVersions(slug);
+        return json(res, 200, { ok: true, ...removed, cancelledTasks });
       }
     }
   }

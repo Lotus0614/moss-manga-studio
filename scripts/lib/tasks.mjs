@@ -122,6 +122,38 @@ export function createTasks({ emit = () => {}, limit = MAX_TASKS } = {}) {
     return task;
   }
 
+  /** 取消某个项目（或某一页）还在排队的任务；在跑的任务由 runner 自己检查资源是否还在 */
+  function cancelFor(project, page = '') {
+    let cancelled = 0;
+    for (let i = waiting.length - 1; i >= 0; i -= 1) {
+      const task = waiting[i].task;
+      if (task.project !== project) continue;
+      if (page && task.page !== page) continue;
+      waiting.splice(i, 1);
+      update(task.id, {
+        status: 'error',
+        finishedAt: now(),
+        error: page ? '页面已删除' : '项目已删除',
+      });
+      cancelled += 1;
+    }
+    return cancelled;
+  }
+
+  /** 删除项目：取消排队任务并清掉该项目的任务记录 */
+  function dropProject(project) {
+    for (let i = waiting.length - 1; i >= 0; i -= 1) {
+      if (waiting[i].task.project === project) waiting.splice(i, 1);
+    }
+    let removed = 0;
+    for (let i = items.length - 1; i >= 0; i -= 1) {
+      if (items[i].project !== project) continue;
+      items.splice(i, 1);
+      removed += 1;
+    }
+    return removed;
+  }
+
   // ---------------------------------------------------------------- 外部任务
   // Agent / CLI 自己跑 ComfyUI，但它会「播报」：开始、心跳、结束。
   // 这样网页在渲染的 30-40 秒里就能看到「生成中…」，而不是等出图落地才补一条。
@@ -195,6 +227,8 @@ export function createTasks({ emit = () => {}, limit = MAX_TASKS } = {}) {
     add,
     update,
     enqueue,
+    cancelFor,
+    dropProject,
     announce,
     beat,
     finish,

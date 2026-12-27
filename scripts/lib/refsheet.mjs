@@ -11,7 +11,7 @@ import { buildReferenceSheet } from '../../core/refsheet.mjs';
 import { remoteRefPath, SNAPREF_INSTALL_URL } from '../../core/references.mjs';
 import { comfyFromSettings } from './comfy.mjs';
 import { readWorkflow, fillWorkflow, pickSeed, checkWorkflow } from './workflow.mjs';
-import { saveImage, imageBytes, saveProject } from './archive.mjs';
+import { saveImage, imageBytes, saveProject, pruneUnusedAssets } from './archive.mjs';
 
 const httpError = (message, status = 400) => Object.assign(new Error(message), { status });
 
@@ -194,6 +194,7 @@ export async function generateReferenceSheet({
   if (variant) variant.ref = ref;
   else char.ref = ref;
   await saveProject(dir, project);
+  await pruneUnusedAssets(dir, slug);
 
   return {
     ok: true,
@@ -231,16 +232,18 @@ export async function attachReferenceUpload({
   if (variant) variant.ref = ref;
   else char.ref = ref;
   await saveProject(dir, project);
+  await pruneUnusedAssets(dir, slug);
   return { ok: true, characterId: char.id, variantId: variant?.id || '', character: char, variant, ref, image: stored.url, file: stored.file, project };
 }
 
-/** 清掉参考图（图片文件保留在 images/ 里，和其它历史图一样只增不删） */
+/** 清掉参考图；旧图片没有其它引用时一并清理 */
 export async function clearReference({ dir, project, characterId, variantId = '' }) {
   const { char, variant } = findTarget(project, characterId, variantId);
   if (variant) delete variant.ref;
   else delete char.ref;
   await saveProject(dir, project);
-  return { ok: true, characterId: char.id, variantId: variant?.id || '' };
+  const pruned = await pruneUnusedAssets(dir, project.slug);
+  return { ok: true, characterId: char.id, variantId: variant?.id || '', pruned };
 }
 
 export default { prepareReferenceSheet, generateReferenceSheet, attachReferenceUpload, clearReference };

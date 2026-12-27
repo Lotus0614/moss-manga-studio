@@ -135,6 +135,7 @@ function openSource() {
   source.addEventListener('resync', (event) => {
     const info = parse(event) || {};
     epoch += 1;
+    refreshTasks();
     publish();
     for (const fn of resyncListeners) fn(info);
   });

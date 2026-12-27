@@ -5,7 +5,7 @@
 
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, rename, rm } from 'node:fs/promises';
 import { now } from '../../core/manga-doc.mjs';
 
 // 仓库根 = workspace 根：本文件在 <root>/scripts/lib/，上三级就是 root
@@ -62,7 +62,19 @@ export async function writeJson(file, value) {
   await mkdir(resolve(file, '..'), { recursive: true });
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   await writeFile(tmp, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
-  await rename(tmp, file);
+  // Windows 上覆盖已有文件偶尔会被杀软 / 索引器短暂占用，稍等重试
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      await rename(tmp, file);
+      return;
+    } catch (err) {
+      if (attempt >= 5 || !['EPERM', 'EACCES', 'EBUSY'].includes(err.code)) {
+        await rm(tmp, { force: true }).catch(() => {});
+        throw err;
+      }
+      await new Promise((done) => setTimeout(done, 15 * (attempt + 1)));
+    }
+  }
 }
 
 export async function ensureConfig(configDir) {
