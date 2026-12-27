@@ -1,0 +1,319 @@
+# 开发指南
+
+给要改代码、加功能的 Agent 看。画漫画的流程和文档分工看 `AGENTS.md`；页面字段与写法看 `FORMAT.md` / `TECHNIQUES.md`。这份文档只讲项目怎么组织、数据怎么流动、改动落在哪个文件。
+
+## 0. 项目速览
+
+- Node >= 22，纯 ESM（`.mjs`），零 npm 依赖；ComfyUI 客户端用内置 `fetch` + `WebSocket`。
+- 前端是 Preact + htm，由浏览器直接加载 ES 模块，没有打包步骤。`web/vendor/` 放本地副本；目录缺失时服务器把 importmap 指向 esm.sh。
+- 分层：
+  - `config/manga.mjs`：漫画方言的唯一出处（词表、字段声明、item 类型与 `compile` 钩子、句子模板、summary 拼装、修图句式）。内核、CLI、网页都直接 import。
+  - `core/`：纯逻辑引擎，不读写文件、不连网络。
+  - `scripts/lib/`：文件、存档、工作流、ComfyUI、渲染/修图、参考图等运行时；`scripts/manga.mjs` 是 CLI。
+  - `server.mjs` + `web/`：预览服务器与网页编辑器。
+- 配置树与存档树分离：
+  - 配置树默认 `config/`，可用 `MOSS_CONFIG` 或 CLI `--config` 覆盖；包含 `config.json`、`workflows/`（两者都在 `.gitignore` 里）和随仓库固定的 `manga.mjs`。
+  - 存档树默认 `data/`，可用 `config.json` 的 `archive`、`MOSS_ARCHIVE`、CLI `--dir` / `--archive` 覆盖。
+
+常用命令：
+
+```bash
+node manga.mjs doctor          # 配置 / ComfyUI / 工作流 / 版本检查
+node manga.mjs serve --port 5123
+node tools/check.mjs           # 全仓 .mjs 语法 + 方言配置校验
+npm test                       # 自动化测试（假 ComfyUI，不要求本地服务）
+npm run vendor                 # 重新抓取 web/vendor 的前端依赖
+```
+
+## 1. 目录结构
+
+```text
+manga.mjs                 根入口，转发到 scripts/manga.mjs
+server.mjs                预览服务器：静态站点 + JSON API + SSE + 存档监听 + 任务队列
+package.json              版本号（doctor 更新检查读取）与 scripts（test / check / vendor）
+start.bat                 Windows 双击启动
+AGENTS.md                 Agent 入口：文档分工、画一页的流程
+INSTALL.md                安装步骤
+README.md                 项目介绍与更新日志
+
+config/
+  manga.mjs               漫画方言唯一出处
+  config.json             全局配置（本机生成）：comfy / workflow / snapref / edit / defaults / params / archive / update
+  workflows/              ComfyUI 工作流（本机生成）：default.json / snapref.json / edit.json
+
+data/                     存档（.gitignore）
+  state.json              { rev, ackedRev, updatedAt }
+  journal.jsonl           每次页面保存追加的语义 diff 记录
+  server.json             server.mjs 启动时写，CLI 播报器用它找服务
+  server.pid              manga serve 写
+  projects/<slug>/
+    project.json          项目、角色表、页序、项目级 params
+    pages/pNN.json        每页一份页面文档
+    versions.json         版本列表 + currentByPage
+    versions/<id>.json    该版完整提示词快照（渲染 promptJson / 修图 editPrompt + prompt）
+    images/<sha256>.<ext> 生成图、参考图、涂鸦图，按内容哈希命名
+
+examples/workflows/       内置 ComfyUI 工作流模板：MOSS_IMAGE_API / MOSS_IMAGE_SNAPREF_API / QEWN_MANGA_API
+
+core/
+  manga-doc.mjs           页面文档模型：工厂、归一化与旧格式迁移、bbox 坐标换算、schema 版本
+  compile.mjs             compilePage：item.compile → buildSummary → validate → Moss Layout JSON
+  validate.mjs            校验：error 阻止渲染，warn 仅提示
+  characters.mjs          角色表 / 变种 / 本页 cast 的归一化与合并查询
+  references.mjs          SnapRef 参考图计划（纯函数）：选图、权重、fidelity、自动占位符值
+  refsheet.mjs            角色参考人设图的 Layout JSON 生成（半身 + 三视图）
+  placeholders.mjs        {{占位符}} 扫描、类型推断、填充、默认值收集
+  decompile.mjs           Moss Layout JSON → 页面文档（导入历史 / 恢复用）
+  self-test.mjs           核心逻辑自测（npm test 第一项）
+
+scripts/
+  manga.mjs               CLI：doctor/init/config/workflow/project/character/page/compile/render/edit/changes/ack/serve/stop/open
+  lib/
+    config.mjs            配置根/存档根解析、config.json 原子读写、路径工具
+    archive.mjs           项目/页面/版本/图片/journal 的全部文件读写
+    workflow.mjs          工作流读写、占位符校验、自动值组装（buildValues）
+    comfy.mjs             ComfyUI HTTP + WebSocket 客户端（stats/object_info/prompt/history/view/upload/queue/interrupt）
+    render.mjs            渲染：prepareRender（编译 + 工作流 + 参考图规划 + 填参）与 renderPage
+    edit.mjs              修图：prepareEdit（选基准版 + 包提示词）与 editPage
+    refsheet.mjs          参考人设图：生成、上传、清除，写回 project.json
+    reporter.mjs          CLI → 服务器的任务播报（尽力而为、不污染 stdout）
+    tasks.mjs             任务表与单并发队列（网页任务与外部任务共用状态机）
+    diff.mjs              页面前后差异 → 语义 ops（journal 与「变更」页签）
+    format.mjs            终端文本输出（大纲、表格、警告、diff）
+    update.mjs            比较远端 package.json 版本、缓存与多地址探测
+  dev/                    行为测试：test-archive / test-edit / test-snapref / test-tasks / test-reporter
+
+tools/
+  check.mjs               语法检查 + 方言配置校验
+  recover.mjs             用 versions/<id>.json 的 promptJson 反编译恢复页面
+  test-export.mjs         PDF / ZIP / 页码范围测试
+  test-update.mjs         版本比较与更新检查测试
+  vendor.mjs              下载 preact / preact-hooks / htm / jspdf 到 web/vendor
+
+web/
+  index.html              页面壳，服务端注入 importmap
+  app.mjs                 根组件：顶栏、hash 路由、全局弹窗、toast
+  lib.mjs                 Preact + htm 导出、api 封装、SSE 流解析、路由、toast、useApp
+  realtime.mjs            useLivePage：统一协调页面 / 版本 / 项目的自动刷新
+  tasks.mjs               全局任务 store：SSE 镜像、快照拉取、队列辅助
+  pages/
+    projects.mjs          项目列表页：新建、删除、封面与页数
+    editor.mjs            编辑页：左页序列 + 工作台、中画布、右属性栏；撤销/复制粘贴/自动保存/导出/生成/修图
+  components/
+    canvas.mjs            画布：item 框、拖拽缩放吸附、多选、竖排/横排文字预览
+    page-panel.mjs        右栏页面属性 + 本页角色（cast）/权重/fidelity
+    item-form.mjs         按 config 字段声明生成 item 属性表单
+    advanced.mjs          高级字段折叠块
+    characters-modal.mjs  角色表弹窗：角色/变种/参考图生成与上传
+    project-settings.mjs  项目设置：默认画风/竖排/画布/useRefs + 项目级 params
+    settings-modal.mjs    全局设置：ComfyUI、三份工作流、全局 params
+    edit-modal.mjs        修图弹窗：在原图上框选/涂鸦 + 指令
+    export.mjs            浏览器端导出：长图 PNG / PDF / ZIP
+    task-dock.mjs         右上角任务浮窗
+    workbench.mjs         左侧工作台：提示词 / 历史 / 变更
+    ui.mjs                图标、按钮、弹窗、字段、参数控件与参数名映射
+  styles/storyboard.css   全站样式与主题变量
+  vendor/                 preact / preact-hooks / htm / jspdf 本地副本
+
+references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR / R18-MANGA / CLI / WORKFLOW / INSTALL-BUILTIN / MOSSS_LAYOUT / DEV）
+```
+
+## 2. 核心链路
+
+### 2.1 页面文档与编译
+
+- 页面 JSON 由 `core/manga-doc.mjs` 的 `normalizePage()` 归一化：合并旧版 `panels` / `bubbles` 数组，迁移旧版 `caption → desc`，补齐默认字段，输出统一的 `items` 数组。
+- 坐标：页面 JSON 使用左上原点绝对像素 `[x1,y1,x2,y2]`；只有 `compilePage` 调 `toMoss()` 转成 MOSS 的中心原点 `yxyx`。
+- `compilePage(page, project)`（`core/compile.mjs`）：
+  1. 遍历 `page.items`，按 `item.type` 调 `config/manga.mjs` 里的 `TYPES[].compile({ item, page, resolveCharacter })`；返回空值的项（例如没选角色或没写 `desc` 的角色框）跳过。
+  2. 合并输出：`label = item.label || compiled.label`，`caption = item.caption || compiled.caption`（`caption` 是整段覆盖），`bbox` 用 `toMoss()` 转换。
+  3. `buildSummary({ page, items, resolveCharacter })` 拼 summary：画风 `phrase` → 格数与阅读方向 → 文字锁 / 气泡规则 → `page.scene` → 角色表（`page.cast` 与页面级 `character` 框按 `ref|variant` 去重）→ 尊重 `summaryMeta` / `summaryCaption` 覆盖。
+  4. `validatePage(page, doc)` 返回 `error` / `warn`；`blocking()` 取 `error` 阻止渲染。`compilePage` 另外追加角色引用缺失、变种缺失等 warning。
+- 产物固定为 `{ summary: { meta, canvas, caption }, items: [{ label, caption, bbox, text?, tags?, palette? }], bbox_coord_space: 'abs_centralized', bbox_format: 'yxyx' }`。
+
+### 2.2 渲染
+
+- 入口：CLI `renderPage()` 或服务器 `POST /api/projects/:slug/pages/:pageId/render`（服务器入任务队列）。
+- `prepareRender()`（`scripts/lib/render.mjs`）：
+  1. 编译并拦截 `error`。
+  2. `planPageReferences({ page, project, opts })`（`core/references.mjs`）：只读 `page.cast` 与项目角色表；变种参考图优先、缺失回退基础图；`opts.noRef` 或 `project.useRefs === false` 时关闭；最多 8 张；产出 `reference_1..8` / `weight_1..8` / `enable_snapref` / `multi_character` / `mix_roles` 以及页面级 `fidelity`。
+  3. 选工作流：有参考图 → `config.snapref.name`（未单配时要求当前工作流自带 SnapRef 占位符）；无参考图 → `config.workflow.name`。修图工作流（含 `{{image}}`）会被识别出来并拒绝用于渲染。
+  4. 填参优先级：代码自动值（`prompt`、`width`、`height`、`seed` 与 SnapRef 自动项）> `project.params` > `config.params` > 工作流占位符默认值。
+- `renderPage()`：把参考图上传到 ComfyUI `input/moss_ref/<sha 文件名>` → `ComfyClient.run()` → 取第一张输出图 → 按 sha256 存 `images/` → `addVersion(kind: 'render', promptJson, seed, width, height, params, snapref, workflow, comfyPromptId, ms)`。
+
+### 2.3 修图
+
+- 入口：CLI `editPage()` 或服务器 `POST /api/projects/:slug/pages/:pageId/edit`（服务器入任务队列）。
+- `prepareEdit()`（`scripts/lib/edit.mjs`）：读 `config.edit.name`；基准版 = 该页当前采用版本（`sourceVersion()`，没有采用记录时取最后一版）；提示词由 `buildEditPrompt({ request, marks })` 按 `config/manga.mjs` 的 `EDIT` 模板包装；编辑工作流需要 `{{prompt}}`、`{{image}}`、`{{seed}}`。
+- `editPage()`：把网页传来的涂鸦合成图（`overlay`）或基准版原图上传 ComfyUI；取输出图存 `images/`；`addVersion(kind: 'edit', base, editPrompt, prompt, overlay, marks, ...)`。涂鸦图同样按内容哈希存进 `images/`。
+
+### 2.4 角色参考人设图
+
+- `core/refsheet.mjs` 的 `buildReferenceSheet()` 用 `config/manga.mjs` 的 `REFERENCE_SHEET` 生成 1248×832 的四视图 Layout JSON；基础图自动追加 `completely nude`，变种图拼「基础 `look` + 变种 `look`」；黑白 / 线稿画风用 `monoColorWords` 把颜色词换成明度词。
+- `scripts/lib/refsheet.mjs`：
+  - 基础图：普通生图工作流。
+  - 变种图且角色已有基础参考图：SnapRef 工作流，带基础图作参考。
+  - 生成结果保存到 `images/`，并把 `{ file, source: 'generated', seed, workflow, createdAt }` 写进 `character.ref` 或 `variant.ref`；上传的图标记 `source: 'uploaded'`。
+- 渲染时由 `core/references.mjs` 读取这些元数据决定是否带参考图。
+
+### 2.5 存档、版本、变更
+
+- 存档读写集中在 `scripts/lib/archive.mjs`。每次 `savePage()`：归一化 → 有差异时 `rev = state.rev + 1` → 写 `pages/pNN.json` → 写 `state.json` → 追写 `journal.jsonl`（`diffPage()` 生成的语义 ops）。
+- 读取页面时 `--page 3` 与 `--page p03` 都解析到同一页；文件名固定 `pNN.json`，页序存在 `project.pages`。
+- 版本：`versions.json` 存 `{ currentByPage, items }`；`addVersion()` 追加 `vNNN` 并把该页当前版切到新版本；`setCurrentVersion()` 只切采用版本，不改图。`versions/<id>.json` 保存可复盘的提示词快照（渲染 `promptJson`，修图 `editPrompt` + `prompt`，以及 `snapref` 快照）。
+- `changes()` 按 `since`（默认 `ackedRev`）聚合 journal；`ack()` 把 `ackedRev` 推到当前 `rev`。网页「变更」页签用的就是它。
+- 图片：`saveImage()` 按内容 sha256 命名，通过 `/media/<slug>/<file>` 访问，同内容不重复写。
+
+### 2.6 服务器、任务与实时刷新
+
+- `server.mjs` 启动时解析配置根 / 存档根、读取配置、挂存档监听，并写 `data/server.json` 供 CLI 播报器发现端口。
+- 路由分组：
+  - 配置与工作流：`/api/config`、`/api/comfy/models`、`/api/workflows`、`/api/workflows/:name`（GET 带占位符检查，PUT 保存）。
+  - 项目与页面：`/api/projects`、`/api/projects/:slug`、`/api/projects/:slug/pages`、`/api/projects/:slug/pages/:pageId`（GET / PUT / DELETE；PUT 默认按 item id 合并，`replaceItems: true` 整体替换）、`.../compile|render|edit`、`.../refs/generate|upload`、`.../versions/current`。
+  - 状态与同步：`/api/changes`、`/api/ack`、`/api/tasks`（`/api/jobs` 别名）、`/api/tasks/external`（CLI 播报）、`/api/revision`（存档指纹）、`/api/stream`（SSE）。
+  - 静态资源：`web/`、`/media/<slug>/<file>`、`/config/*`、`/core/*`（后两者把 config 与 core 模块直接供给浏览器 import）。
+- 任务队列：`scripts/lib/tasks.mjs` 单并发。网页的生成 / 修图在服务器入队执行；CLI 的 `render` / `edit` 通过 `scripts/lib/reporter.mjs` 向 `/api/tasks/external` 播报 `start` / `beat` / `done` / `fail`（服务器不可达时静默跳过）；文件监听会把新出现的版本补成 `source: 'agent'` 的完成任务。
+- 实时刷新：`server.mjs` 递归监听存档（去抖 300ms），变化时通过 SSE 推 `archive`；`web/tasks.mjs` 接收 `snapshot` / `task` / `archive` / `resync` 事件；`web/realtime.mjs` 的 `useLivePage` 综合 task 事件、archive 事件（比较 rev 与 mtime）、断线重连和每 5 秒的 `/api/revision` 轮询，避开用户正在编辑或保存的页面，保存完成后补拉。
+- 编辑器自动保存：`mutate()` 后 600ms 防抖 `PUT` 整页（`replaceItems: true`）；Canvas 拖拽过程中只更新局部 bbox，松手保存。网页直接 import `config/manga.mjs` 与 `core/*` 本地计算编译预览；改后端模块或 `config/manga.mjs` 后重启预览服务，改纯前端静态文件刷新页面即可。
+
+### 2.7 网页结构
+
+- 路由（`web/lib.mjs`）：`#/projects`、`#/p/<projectId>/p/<pageId>`。
+- `web/app.mjs`：顶栏（项目列表 / 角色表 / 项目设置 / 主题 / 设置）、全局弹窗、`TaskDock`，并连接全站共享的任务 SSE。
+- `web/pages/editor.mjs`：持有 `project` / `pages` / `page` / `versions` / `current` / `editBase` / `selection`；负责加载、本地撤销历史、复制粘贴、自动保存、生成 / 修图提交、切历史版本、导出、左侧工作台，并把数据传给 `Canvas`、`ItemForm`、`PagePanel`、`Workbench`。
+- 属性表单由字段声明驱动：`item-form.mjs` 渲染 item 字段，`page-panel.mjs` 渲染 `PAGE` 字段与「本页角色」，`settings-modal.mjs` / `project-settings.mjs` 按工作流占位符生成参数表单。
+
+## 3. 改动入口
+
+| 要改什么 | 改哪里 | 说明 |
+| --- | --- | --- |
+| 画风、机位、形状、边框、气泡措辞 | `config/manga.mjs` 的 `STYLES` / `CAMERAS` / `SHAPES` / `FRAMES` / `BUBBLES` | 改 `phrase` 或 `meta`；加选项就加一项 `{ value, label, phrase }` |
+| 提示词骨架、文字锁、角色表格式 | `config/manga.mjs` 的 `SNIPPETS` / `buildSummary` | 句子模板保留 `{n}` / `{panels}` / `{texts}` / `{order}` 占位符 |
+| item 的编译规则 | `config/manga.mjs` 的 `TYPES[].compile` | 返回 `{ label, caption, text?, tags?, palette? }`；bbox 由 `core/compile.mjs` 补 |
+| 页面 / item 字段与默认值 | `config/manga.mjs` 的 `PAGE` / `TYPES[].fields` | 字段类型见 `FORMAT.md` 第 14 节；`tools/check.mjs` 会校验配置 |
+| 编译流水线与输出结构 | `core/compile.mjs` | 遍历 item、覆盖 `caption` / `label`、组装 summary |
+| 校验规则 | `core/validate.mjs` | `level: 'error'` 阻止渲染，`'warn'` 只提示 |
+| 页面 schema、归一化、旧数据迁移、坐标换算 | `core/manga-doc.mjs` | 新增持久化页面字段要在这里保留；改 schema 时同步 `FORMAT.md` |
+| 角色表、变种、本页 cast 的清洗与合并 | `core/characters.mjs` | 基础 `look` + 变种 `look` 在这里合并；`project.json` 角色字段见 `FORMAT.md` |
+| SnapRef 选图、权重、fidelity、自动占位符 | `core/references.mjs` | 纯函数，渲染 / CLI / 测试共用；渲染调用点在 `scripts/lib/render.mjs` |
+| 参考人设图版式与提示词 | `config/manga.mjs` 的 `REFERENCE_SHEET` | 生成流程在 `core/refsheet.mjs` + `scripts/lib/refsheet.mjs` |
+| 参考图生成 / 上传 / 清除 | `scripts/lib/refsheet.mjs`、`scripts/manga.mjs` 的 `cmdCharacter`、`server.mjs` 的 `refs/*` | 网页入口在 `web/components/characters-modal.mjs` |
+| 工作流占位符解析、填充与类型推断 | `core/placeholders.mjs` | 工作流识别与必需占位符在 `scripts/lib/workflow.mjs` |
+| ComfyUI 请求、上传、进度的 WebSocket | `scripts/lib/comfy.mjs` | 端点：`system_stats` / `object_info` / `prompt` / `history` / `view` / `upload/image` / `ws` |
+| 渲染流水线 | `scripts/lib/render.mjs` | 编译 → 选工作流 → 参考图计划 → 填参 → 上传 → 出图 → 存版本 |
+| 修图流水线与标记提示词 | `scripts/lib/edit.mjs` + `config/manga.mjs` 的 `EDIT` | 工作流、基准版、涂鸦合成、`{{prompt}}` / `{{image}}` / `{{seed}}` |
+| 存档读写、版本、图片、journal、`rev` / `ack` | `scripts/lib/archive.mjs`、`scripts/lib/diff.mjs` | 所有写入都走这里，CLI 与服务器共用 |
+| CLI 命令、参数、输出 | `scripts/manga.mjs`、`scripts/lib/format.mjs` | 文档同步 `references/CLI.md`、`AGENTS.md` |
+| 服务器 API / SSE / 静态托管 / 存档监听 | `server.mjs` | 静态文件在 `web/`；`/config`、`/core` 映射到仓库目录 |
+| 网页路由与整体布局 | `web/app.mjs`、`web/pages/*.mjs` | 编辑页逻辑集中在 `web/pages/editor.mjs` |
+| 画布交互与外观 | `web/components/canvas.mjs`、`web/styles/storyboard.css` | 拖拽、缩放、吸附、多选、文字预览 |
+| 右栏属性表单 / 本页角色 | `web/components/item-form.mjs`、`page-panel.mjs`、`advanced.mjs` | 通常只改 `config/manga.mjs` 字段声明即可自动出现控件 |
+| 角色表弹窗 / 项目设置 / 全局设置 | `web/components/characters-modal.mjs`、`project-settings.mjs`、`settings-modal.mjs` | 参数表单由工作流占位符生成 |
+| 修图弹窗（框选 / 涂鸦 / 撤回） | `web/components/edit-modal.mjs` | 工具与色板来自 `EDIT.tools` / `EDIT.swatches` |
+| 导出长图 / PDF / ZIP | `web/components/export.mjs` + `editor.mjs` 的导出弹窗 | 纯浏览器实现；测试在 `tools/test-export.mjs` |
+| 任务队列、任务浮窗、自动刷新 | `scripts/lib/tasks.mjs`、`scripts/lib/reporter.mjs`、`server.mjs`、`web/tasks.mjs`、`web/realtime.mjs`、`web/components/task-dock.mjs` | 状态机在服务器，前端只做镜像与协调刷新 |
+| 更新检查与版本号 | `scripts/lib/update.mjs`、`scripts/manga.mjs` 的 `cmdDoctor`、`package.json` | 发版时改 `package.json` 的 `version`；流程见 `AGENTS.md` 第 8 节 |
+| 安装与内置工作流 | `INSTALL.md`、`references/INSTALL-BUILTIN.md`、`examples/workflows/` | 模板占位符约定见 `references/WORKFLOW.md` |
+| 测试与检查 | `core/self-test.mjs`、`scripts/dev/*`、`tools/*`、`tools/check.mjs` | 下表列出各自覆盖范围 |
+
+## 4. 常见扩展步骤
+
+### 4.1 改 / 加词表选项
+
+1. 在 `config/manga.mjs` 对应数组加一项或改 `phrase`。普通选项结构是 `{ value, label, phrase }`；`STYLES` 另有 `meta` 与整段 `phrase`，`SHAPES` 可用 `bleed: true` 标记允许超出画布。
+2. `node tools/check.mjs` 校验枚举值不重复、默认值落在选项内；`npm test` 会发现依赖旧措辞的断言（`core/self-test.mjs` 里对形状、画风等有字面断言，改措辞时同步更新）。
+3. 需要写进用户文档的字段变化同步到 `references/FORMAT.md`。
+
+### 4.2 加页面字段
+
+1. 在 `config/manga.mjs` 的 `PAGE` 加字段声明（`key` / `type` / `label`，可带 `default` / `placeholder` / `tooltip` / `advanced`）。
+2. `core/manga-doc.mjs` 的 `createPage()` 补默认值，`normalizePage()` 里显式保留该字段（它构造固定对象，未列出的字段会在保存时丢失）。
+3. 若字段参与提示词，在 `config/manga.mjs` 的 `buildSummary()` 或相关 `compile()` 中读取它。
+4. 右栏「页面属性」由 `PAGE` 自动生成控件，一般无需改 `web/`。
+5. 补 `core/self-test.mjs` 用例与 `references/FORMAT.md`。
+
+### 4.3 加 item 字段
+
+1. 在 `config/manga.mjs` 对应类型的 `fields`（或 `BASE_FIELDS`）加声明。
+2. 在 `core/manga-doc.mjs` 的归一化里保留它：`panel`、`bubble`、`native` 有各自的显式字段列表（`normalizeItem` / `normalizeBubbleItem`）；除这三类外的注册类型（如 `character`）走 `fieldsOf(type)` 自动保留。`createItem` / 工厂函数按需补默认值。
+3. 在 `TYPES[].compile` 里把它拼进提示词或输出；在 `core/validate.mjs` 补校验（如有不变量）。
+4. `web/components/item-form.mjs`、画布标签（`canvas: true`）自动跟随字段声明；`advanced: true` 自动收进高级选项。
+5. 补测试与 `references/FORMAT.md`。
+
+### 4.4 加 item 类型
+
+1. 在 `config/manga.mjs` 的 `TYPES` 加一项：`key`、`label`、`fields`、`compile({ item, page, resolveCharacter })`；需要计入分镜格数时写 `role: 'panel'`。
+2. 在 `core/manga-doc.mjs` 加工厂函数并让 `createItem()` 分发到它；若需要特殊归一化 / 迁移，在 `normalizeItem()` 加分支（注册过的非 panel 类型默认按 `fieldsOf(type)` 保留字段）。
+3. 编辑器底部的新增按钮直接遍历 `TYPES`；属性表单读取 `fieldsOf(type)`；编译、校验、画布标签也按类型注册表工作。
+4. 在 `core/self-test.mjs` 补编译用例，并更新 `references/FORMAT.md`。
+
+### 4.5 加工作流占位符参数
+
+- 在 `config/workflows/` 的工作流 JSON 里写 `"参数名": "{{参数名:默认值}}"`，用 `node manga.mjs workflow save ...` 保存即可。`core/placeholders.mjs` 自动扫描，设置弹窗 / 项目设置自动生成输入框，取值优先级是项目 `params` > 全局 `params` > 占位符默认值。
+- 自动参数（由代码填、不进表单）集中在几处：`scripts/lib/workflow.mjs` 的 `AUTO_PARAMS`、`web/components/settings-modal.mjs` 与 `project-settings.mjs` 的 `AUTO`，以及 SnapRef 自动项判断 `core/references.mjs` 的 `isSnaprefAutoParam`。新增自动参数时同步这些位置，并在 `scripts/lib/workflow.mjs` 的 `buildValues()`、`scripts/lib/edit.mjs` 的 `buildEditValues()` 或 `scripts/lib/render.mjs` 的 `prepareRender()` 里填值。
+- 工作流必需占位符与类型识别在 `scripts/lib/workflow.mjs` 的 `checkWorkflow()`；内置工作流模板放在 `examples/workflows/`。
+
+### 4.6 加 API 与界面功能
+
+1. 接口加在 `server.mjs` 的 `route()`；读取最新配置用 `readConfig(CONFIG_DIR)`，读写存档走 `scripts/lib/archive.mjs`，失败用 `fail(res, status, message)`，成功用 `json(res, status, data)`。
+2. 新增存档文件类型时，在 `server.mjs` 的 `classifyPath()` 加分类，文件监听才能把变化推给网页。
+3. 前端请求统一用 `web/lib.mjs` 的 `api` / `apiPost` / `apiPut` / `apiDelete`；页面级刷新接到 `web/realtime.mjs` 的 `useLivePage`，全局任务状态接 `web/tasks.mjs`。
+4. 界面组件放 `web/components/`，样式加在 `web/styles/storyboard.css`。
+
+### 4.7 改存档或版本逻辑
+
+- 存档格式的事实来源是 `scripts/lib/archive.mjs`（文件布局、目录命名、rev/journal）与 `core/manga-doc.mjs`（页面对象形状）。
+- 旧数据必须能在 `normalizePage()` / `normalizeItem()` 里读进来；破坏性格式变更时提升 `SCHEMA_VERSION` 并写迁移分支，同时更新 `references/FORMAT.md` 与 `core/self-test.mjs`。
+- 版本记录里的字段由 `scripts/lib/render.mjs` / `edit.mjs` 组装，`archive.mjs` 的 `addVersion()` 落盘；改字段时同步 `web/components/workbench.mjs`（历史展示）与 `server.mjs` 的页面 GET 返回。
+
+### 4.8 改提示词方言
+
+- 所有进入提示词的固定英文都在 `config/manga.mjs`：`STYLES` / `CAMERAS` / `SHAPES` / `FRAMES` / `BUBBLES` 的 `phrase`，`SNIPPETS`，`REFERENCE_SHEET`，`buildSummary()`，`EDIT` 与 `buildEditPrompt()`。
+- 改完运行 `node tools/check.mjs` 和 `npm test`；`core/self-test.mjs`、`scripts/dev/test-edit.mjs` 对部分措辞有字面断言。
+- 改提示词行为后，`references/TECHNIQUES.md` / `R18-MANGA.md` / `WORKFLOW.md` 里对应说明按需同步。
+
+## 5. 数据模型速查
+
+完整字段与可用值见 `references/FORMAT.md`；这里是代码里会用到的形状。
+
+| 对象 | 位置 | 关键字段 |
+| --- | --- | --- |
+| Project | `data/projects/<slug>/project.json` | `id`、`slug`、`name`、`size`、`canvas`、`defaults{style,vertical}`、`useRefs`、`params?`、`characters[]`、`pages[]`、`createdAt` |
+| Character | `project.characters[]` | `id`、`name`、`look`、`note?`、`ref?`、`variants[{id,name,look,note?,ref?}]`；参考图元数据 `{file, source, seed?, workflow?, weight?, note?, createdAt?}` |
+| Page | `pages/pNN.json` | `id`、`index`、`title`、`rev`、`version`、`size`、`style`、`vertical`、`scene`、`note`、`summaryMeta`、`summaryCaption`、`fidelity?`、`cast[{ref,variant?,weight?}]`、`items[]` |
+| Panel item | `page.items[]` | `type: 'panel'`、`bbox`、`shape`、`frame`、`camera`、`desc` + 公共字段 |
+| Character item | `page.items[]` | `type: 'character'`、`bbox`、`ref`、`variant?`、`desc`、`castAt: 'summary' \| 'item'` + 公共字段 |
+| Bubble item | `page.items[]` | `type: 'bubble'`、`bbox`、`kind`、`text`、`desc`、`vertical?`（内部还保留 `size` 字号）+ 公共字段 |
+| Native item | `page.items[]` | `type: 'native'`、`bbox`、`label: 'object' \| 'character' \| 'text'`、`text?`、`caption?` + 公共字段 |
+| 公共 item 字段 | 所有 item | `id`、`note?`、`caption?`、`tags?`、`palette?` |
+| Version | `versions.json` 的 `items[]` | `id: 'vNNN'`、`at`、`kind: 'render' \| 'edit'`、`page`、`pageIndex`、`image`、`file`、`hash`、`seed`、`width`、`height`、`params`、`workflow`、`ms`、`snapref?`；修图另有 `base`、`editPrompt`、`prompt`、`overlay?`、`marks?` |
+| Journal entry | `journal.jsonl` 每行 | `rev`、`at`、`actor`、`project`、`page`、`index`、`ops[]`（`create` / `add` / `remove` / `bbox` / `text` / `field` / `page`） |
+
+## 6. 测试与自检
+
+| 命令 / 文件 | 覆盖范围 |
+| --- | --- |
+| `node tools/check.mjs` | 全仓 `.mjs` 语法检查；`config/manga.mjs` 方言校验（字段 key / type / enum 选项与默认值、`TYPES[].compile` 存在、`EDIT.wrapper` 保留 `{request}` 等） |
+| `core/self-test.mjs` | 坐标换算、编译与 summary、校验、角色 / cast / 变种、占位符引擎、反编译、修图提示词等 |
+| `tools/test-export.mjs` | PDF 结构、ZIP 打包、页码范围等导出辅助函数 |
+| `tools/test-update.mjs` | 版本比较与 `checkUpdate()` 的远程 / 离线 / 缓存分支 |
+| `scripts/dev/test-archive.mjs` | 存档读写、版本、diff、journal / changes / ack（不连 ComfyUI） |
+| `scripts/dev/test-edit.mjs` | 修图预检、基准版、标记提示词、上传 / 排队 / 取图（假 ComfyUI） |
+| `scripts/dev/test-snapref.mjs` | SnapRef 参考图计划、权重 / fidelity、参考人设图 |
+| `scripts/dev/test-tasks.mjs` | 任务表与队列状态流转（可单独运行，未包含在 `npm test`） |
+| `scripts/dev/test-reporter.mjs` | CLI 播报器与假服务器（可单独运行，未包含在 `npm test`） |
+| `node manga.mjs doctor --json` | 运行环境与配置体检（ComfyUI 连通、工作流占位符、SnapRef 节点 / 适配器、更新检查） |
+
+辅助脚本：
+
+- `node tools/recover.mjs <存档目录> <slug> [pageId]`：取该页最近一条带 `promptJson` 的版本，经 `core/decompile.mjs` 反编译后写回页面文件。
+- `node tools/vendor.mjs`：从 unpkg 重新下载前端依赖到 `web/vendor/`（preact、preact-hooks、htm、jsPDF）。
+
+## 7. 约定
+
+- **方言集中在 `config/manga.mjs`**：词表、字段、类型、提示词句式、summary 拼装都改这里；`core/` 与 `web/` 只按字段声明和类型注册表工作。
+- **`core/` 保持纯函数**：不读写文件、不连网络；所有 IO 在 `scripts/lib/`。这样核心逻辑可以同时在 CLI、服务器和浏览器里运行。
+- **新增持久化字段必须经过归一化**：`normalizePage()` / `normalizeItem()` 决定哪些字段能被保存和保留；页面渲染、版本、journal 都依赖它。
+- **文档同步**：改存档格式或字段同步 `references/FORMAT.md`；改 CLI 参数同步 `references/CLI.md` 与 `AGENTS.md`；改工作流占位符约定同步 `references/WORKFLOW.md`。`references/` 下的文档按 `AGENTS.md` 第 2 节的规则维护。
+- **验证**：提交前运行 `node tools/check.mjs` 与 `npm test`；涉及 ComfyUI 或配置的改动再跑一次 `node manga.mjs doctor`。改后端代码 / `config/manga.mjs` / `server.mjs` 后重启预览服务，再在网页里验证。
+- **发版**：改 `package.json` 的 `version`；`doctor` 的更新检查只比较这个版本号（流程见 `AGENTS.md` 第 8 节）。

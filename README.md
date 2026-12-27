@@ -57,6 +57,7 @@ AGENTS.md        入口：项目怎么运作、文档分工、画一页的流程
 | 成人向页面：构图、体位、**tag 词库**                 | `references/R18-MANGA.md`  |
 | 命令参数                                             | `references/CLI.md`        |
 | ComfyUI 工作流与占位符                               | `references/WORKFLOW.md`   |
+| 目录结构、模块职责、数据流、改动入口                 | `references/DEV.md`        |
 | 安装                                                 | `INSTALL.md`               |
 | MOSS 官方 Layout JSON 规范（一般情况不用读这个文档） | `references/MOSSS_LAYOUT.md` |
 
