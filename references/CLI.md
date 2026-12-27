@@ -228,7 +228,7 @@ manga page delete --page 3
 manga compile --page 3 [--json]
 ```
 
-输出 `json`（发给 ComfyUI 的单行 Moss JSON）、`warnings`、`stats`。不落盘。
+输出 `json`（发给 ComfyUI 的单行 Moss JSON）、`warnings`、`stats`。不落盘。`render` 会自动编译同一份结果，日常出图不需要先跑 `compile`；`compile` 用于单独查看编译产物，`render --page N --dry-run` 用于查看填好后的完整工作流。
 
 ---
 
@@ -249,6 +249,7 @@ manga render --page 3 [--seed 123] [--steps 20] [--cfg 5] [--dry-run] [--no-ref]
 }
 ```
 
+- `render` 从磁盘读取最新页面并自动编译校验；有 `error` 时一次列出全部错误，不提交 ComfyUI。
 - `--dry-run` 只返回「会发给 ComfyUI 的完整图」，不提交；返回里会带 `snapref`（用了哪些参考图、模式、强度）和 `warnings`（例如同页多版本变种、角色缺参考图）。
 - `--no-ref`：临时关闭人物参考，强制走普通工作流（用于对比效果）。
 - 走人物参考时返回和版本记录都会带 `snapref` 快照；`versions/<id>.json` 也保留一份。

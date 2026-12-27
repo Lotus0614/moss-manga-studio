@@ -8,14 +8,13 @@
 
 ## 1. 这个项目在做什么
 
-一页漫画就是一份 JSON。你把分镜写成 `pages/p01.json`，`compile` 把它编译成 MOSS Layout
-JSON，`render` 发给 ComfyUI 出图；出完可以在网页里拖、在历史里换版本、用编辑模型小修。
+一页漫画就是一份 JSON。你把分镜写成 `pages/p01.json`，`render` 会先把它自动编译成 MOSS Layout
+JSON（拼提示词、注入角色表、校验），再发给 ComfyUI 出图；出完可以在网页里拖、在历史里换版本、用编辑模型小修。
 
 ```
-写 JSON ──→ compile（拼提示词、注入角色表、校验）
-               │
-               ├─→ render（ComfyUI 生图）──→ PNG ──→ 历史里一个新版本
-               └─→ edit（编辑模型小修）───┘
+写 JSON ──→ render（自动编译 + ComfyUI 生图）──→ PNG ──→ 历史里一个新版本
+   │
+   └─────→ edit（编辑模型小修）──→ PNG ──→ 历史里一个新版本
 ```
 
 ## 2. 文档分工
@@ -30,7 +29,7 @@ JSON，`render` 发给 ComfyUI 出图；出完可以在网页里拖、在历史�
 | `references/WORKFLOW.md` | 接入 / 更换 ComfyUI 工作流、占位符、报错对照 | 换工作流或出图报错时 |
 | `references/DEV.md` | **开发指南**：目录结构、模块职责、数据流、改动入口、测试 | 改代码、加功能、排查实现时 |
 | `INSTALL.md` | 从零安装，可整份交给 AI 执行 | 首次配置 |
-| `references/MOSSS_LAYOUT.md` | MOSS 官方 Layout 规范 | **日常不读**，`compile` 已按它生成 |
+| `references/MOSSS_LAYOUT.md` | MOSS 官方 Layout 规范 | **日常不读**，`render` 编译时已按它生成 |
 
 一句话：**「格式对不对」查 FORMAT，「画得好不好」查 TECHNIQUES。**
 
@@ -138,21 +137,15 @@ node manga.mjs character ref list
 - **角色框的「角色提示词位置」默认用页面级**（`castAt: "summary"`）：外貌进整页角色表统一去重，不放进单个格子
 - 页面里的分镜格数、气泡密度、背景详略按用户偏好和叙事需要来定，不确定时先问用户
 
-### 第 5 步：校验
-
-```bash
-node manga.mjs compile --page 1
-```
-
-有 `error` 就不能渲染（空描述、越界、类型不认识都会报）。规则见 `FORMAT.md`「校验不变量」。
-
-### 第 6 步：出图
+### 第 5 步：出图（自动编译）
 
 ```bash
 node manga.mjs render --page 1
 ```
 
-### 第 7 步：让用户在网页里看
+`render` 会从磁盘读取最新页面，自动编译并校验：有 `error` 时拦下出图并列出全部错误，`warn` 随结果一起返回。只想看编译结果、不提交出图时用 `node manga.mjs render --page 1 --dry-run`；`node manga.mjs compile --page 1` 只用于单独查看编译产物。
+
+### 第 6 步：让用户在网页里看
 
 **优先说「网页里可以看了」**，把地址发给用户：`http://127.0.0.1:5123`；图片路径作为备选补充。
 
@@ -198,11 +191,12 @@ node manga.mjs workflow list --json                  # 所有工作流及参数�
 node manga.mjs project list
 node manga.mjs page list
 node manga.mjs page show --page 1 --summary          # 紧凑大纲，给 AI 看用这个
-node manga.mjs compile --page 1                      # 只编译，不出图
+node manga.mjs compile --page 1                      # 可选：只看编译结果（render 会自动编译）
 node manga.mjs character ref generate --id rin [--variant coat]
 node manga.mjs character ref set --id rin [--variant coat] --file ./ref.png
 node manga.mjs character ref list
 node manga.mjs render --page 1 [--seed 42] [--no-ref]
+node manga.mjs render --page 1 --dry-run             # 只看编译校验与填好的工作流，不出图
 node manga.mjs edit --page 1 --prompt "…"            # 修图
 node manga.mjs page set --page 1 --file patch.json   # 只改一条
 node manga.mjs serve [--port 5123]                   # 幂等：在跑就只回报地址
@@ -216,7 +210,7 @@ node manga.mjs stop
 
 | 症状 | 去哪 |
 | --- | --- |
-| `compile` 报 `error` | 报错文字本身 + `FORMAT.md`「校验不变量」 |
+| `render` / `compile` 报 `error` | 报错文字本身 + `FORMAT.md`「校验不变量」 |
 | 画面不对：多一个人、格位错、尾巴指错人、人物跨格 | `TECHNIQUES.md`「排查」 |
 | 字糊了、竖排乱码、气泡位置不对 | `TECHNIQUES.md`「文字与气泡」 |
 | 版式没想法，或者画出来很平庸 | `TECHNIQUES.md`「版式」「叙事与台词」 |

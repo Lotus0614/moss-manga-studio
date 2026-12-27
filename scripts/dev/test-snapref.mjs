@@ -332,6 +332,31 @@ await test('prepareRender：有参考图自动切 SnapRef 工作流并填占位�
   assert.equal(inherited.snapref.fidelity, 0.6);
 });
 
+await test('prepareRender：一次返回全部校验错误', async () => {
+  const emptyPage = {
+    id: 'p01',
+    index: 1,
+    version: 2,
+    size: [768, 1280],
+    style: 'mono',
+    vertical: true,
+    scene: '',
+    cast: [],
+    items: [],
+  };
+  const prepared = await prepareRender({
+    dir: configDir,
+    configDir,
+    project,
+    page: emptyPage,
+    config: { workflow: { name: 'normal.json' }, params: {} },
+    opts: {},
+  });
+  assert.equal(prepared.ok, false);
+  assert.ok(Array.isArray(prepared.errors) && prepared.errors.length >= 2);
+  assert.ok(prepared.errors.every((err) => prepared.error.includes(err.message)));
+});
+
 await test('prepareRender：无参考图用普通工作流 / --no-ref 回退 / 缺 SnapRef 工作流给安装提示', async () => {
   const config = { workflow: { name: 'normal.json' }, snapref: { name: 'snapref.json' }, params: {} };
   const noRefPage = mkPage(

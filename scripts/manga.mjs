@@ -1414,7 +1414,7 @@ function cmdHelp() {
     manga page delete --page N
 
   出图
-    manga compile --page N                       打印 Moss JSON 与校验
+    manga compile --page N                       可选：打印 Moss JSON 与校验（render 会自动编译）
     manga render  --page N [--seed S] [--steps N] [--dry-run] [--no-ref]
     manga edit    --page N --prompt "把左上角气泡的尾巴删掉" [--seed S] [--dry-run]
     manga changes [--since N] | manga ack

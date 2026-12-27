@@ -11,7 +11,13 @@ import { saveImage, addVersion, imageBytes } from './archive.mjs';
 export async function prepareRender({ dir, configDir = dir, project, page, config, opts = {} }) {
   const compiled = compilePage(page, project);
   const errors = blocking(compiled.warnings);
-  if (errors.length) return { ok: false, error: `这一页还有错误：${errors[0].message}`, warnings: compiled.warnings };
+  if (errors.length) {
+    const message =
+      errors.length === 1
+        ? `这一页还有错误：${errors[0].message}`
+        : `这一页还有 ${errors.length} 个错误：\n${errors.map((err) => `- ${err.message}`).join('\n')}`;
+    return { ok: false, error: message, errors, warnings: compiled.warnings };
+  }
 
   const refPlan = planPageReferences({ page, project, opts });
   const warnings = [...compiled.warnings, ...refPlan.warnings];

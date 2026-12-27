@@ -135,7 +135,7 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 
 - 入口：CLI `renderPage()` 或服务器 `POST /api/projects/:slug/pages/:pageId/render`（服务器入任务队列）。
 - `prepareRender()`（`scripts/lib/render.mjs`）：
-  1. 编译并拦截 `error`。
+  1. 编译并拦截 `error`：返回 `errors` 数组，`error` 文本列出全部阻断错误。
   2. `planPageReferences({ page, project, opts })`（`core/references.mjs`）：只读 `page.cast` 与项目角色表；变种参考图优先、缺失回退基础图；`opts.noRef` 或 `project.useRefs === false` 时关闭；最多 8 张；产出 `reference_1..8` / `weight_1..8` / `enable_snapref` / `multi_character` / `mix_roles` 以及页面级 `fidelity`。
   3. 选工作流：有参考图 → `config.snapref.name`（未单配时要求当前工作流自带 SnapRef 占位符）；无参考图 → `config.workflow.name`。修图工作流（含 `{{image}}`）会被识别出来并拒绝用于渲染。
   4. 填参优先级：代码自动值（`prompt`、`width`、`height`、`seed` 与 SnapRef 自动项）> `project.params` > `config.params` > 工作流占位符默认值。

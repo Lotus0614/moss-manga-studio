@@ -215,7 +215,7 @@ PANEL TWO, the RIGHT panel of the middle row, to the RIGHT of PANEL THREE — cl
 - 编号怎么排、方位怎么描述、破框怎么写、两人同框怎么拆 → `TECHNIQUES.md`「编号与方位」
 - 特写格、双人框、并排格的对齐 → `TECHNIQUES.md`「多格页面的硬规则」和「排查」
 
-出血格（`bleed`）可以超出画布；其它形状超出只会被裁，并在 `compile` 时报警告。
+出血格（`bleed`）可以超出画布；其它形状超出只会被裁，并在出图前校验时报警告。
 
 ---
 
@@ -353,7 +353,7 @@ text 项可以用它标文字性质（`ui_text`、`calligraphy`）。只标「�
 
 ## 10. 校验不变量
 
-`compile` 会拦下这些（`error` 就不能渲染）：
+`render` 前自动编译并校验：`error` 阻止渲染，`warn` 随结果提示；`compile` 单独输出同一份校验结果。校验覆盖这些不变量：
 
 1. `bbox` 四个整数，`x1<x2`、`y1<y2`
 2. `size` 是 16 的倍数

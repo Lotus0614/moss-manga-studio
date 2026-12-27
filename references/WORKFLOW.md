@@ -179,7 +179,7 @@ manga config set params.steps=24 'params.lora_data=<lora:moss\khn:0.9>'
 | `工作流节点错误：...` | 缺自定义节点、模型文件不在、枚举值不支持 | 在 ComfyUI 里手动跑一次同样的工作流 |
 | `工作流里有未提供的占位符 {{x}}` | 图里写了占位符但没对应值 | 改成已有参数名，或删掉占位符 |
 | `需要参数 {{ckpt}}，但没有值也没有默认值` | 工作流要 ckpt 但没人填 | `manga config set params.ckpt=<文件名>` |
-| `这一页还有错误：...` | 页面内容过不了校验 | `manga compile --page N` 看具体哪条 |
+| `这一页还有错误：...` / `这一页还有 N 个错误：...` | 页面内容过不了校验 | 报错里已列出每条错误；查看完整编译产物用 `manga compile --page N` 或 `manga render --page N --dry-run` |
 | `等待生成结果超时` | 图太大/步数太高 | `comfy.timeoutMs` 调大，或 `--steps` 降低 |
 | `修图工作流 edit.json 缺占位符：{{image}}` | 编辑工作流的 LoadImage 没替换 | 把 `image` 改成 `{{image}}`，再 `workflow check --name edit.json` |
 | `这一页还没有图` | 修图要先有一版图当参考 | 先 `manga render --page N` |
