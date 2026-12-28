@@ -36,6 +36,7 @@
   "canvas": [896, 1152],
   "defaults": { "style": "mono", "vertical": true },
   "useRefs": true,
+  "discarded": true,
   "params": { "lora_data": "<lora:...:0.4>" },
   "characters": [],
   "pages": ["p01", "p02"],
@@ -51,6 +52,7 @@
 | `canvas` | `[number, number]` | 新建页面继承的像素尺寸，宽高为 16 的倍数 |
 | `defaults` | `{ style, vertical }` | 新建页面的默认画风与竖排开关；`project set --style` 改的是这里的 `style` |
 | `useRefs` | boolean | 人物参考开关；`useRefs !== false` 时允许按页面 `cast` 注入参考图（旧项目缺字段视为启用） |
+| `discarded` | boolean? | 是否为废案；只有 `true` 时保存，取消标记时删除该字段。网页项目列表默认隐藏废案 |
 | `params` | object? | 项目级工作流参数覆盖，优先于全局 `config.params`；由 `project set --params` 维护 |
 | `characters` | array | 角色表（结构见下） |
 | `pages` | string[] | 页序，存页面 `id`（如 `"p01"`），`page list` 顺序以此为准 |

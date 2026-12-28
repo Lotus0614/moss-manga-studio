@@ -51,13 +51,13 @@ node manga.mjs workflow list --json            # 列出所有工作流及参数�
 ```bash
 node manga.mjs project new --name "项目名" [--canvas 896x1152] [--style mono|color|sketch|real|3d] [--refs]
 node manga.mjs project list | show [--project slug]
-node manga.mjs project set [--project slug] [--name 名字] [--style color] [--params '{"lora_data":"<lora:...:0.8>"}']
+node manga.mjs project set [--project slug] [--name 名字] [--style color] [--discarded on|off] [--params '{"lora_data":"<lora:...:0.8>"}']
 node manga.mjs project refs on|off [--project slug]
 node manga.mjs project delete [--project slug]
 ```
 
 - `project new` 记下输出里的 `slug`；`--canvas` 宽高为 16 的倍数、建项后整项目固定；`--refs` 开人物参考（不加则 `useRefs=false`）。
-- `project set --params` 传 JSON 对象合并进项目 `params`，某键值写 `null` 或 `""` 清除该键覆盖（`--config` 是别名，优先用 `--params`）。`project refs on|off` 开关整项目参考图。
+- `project set --params` 传 JSON 对象合并进项目 `params`，某键值写 `null` 或 `""` 清除该键覆盖（`--config` 是别名，优先用 `--params`）。`project refs on|off` 开关整项目参考图。`project set --discarded on|off` 标记/取消废案（网页项目列表默认隐藏废案）。
 - `project delete` 删整个项目目录，**必须先经用户明确确认**。
 
 ## 4. 角色表、参考图与本页 `cast`

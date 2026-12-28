@@ -619,6 +619,17 @@ async function cmdProject() {
         changes.push(`默认画风：${style}`);
       }
     }
+    if (flags.discarded !== undefined) {
+      const raw = String(flags.discarded).trim().toLowerCase();
+      const on = ['on', 'true', '1', 'yes'].includes(raw);
+      const off = ['off', 'false', '0', 'no'].includes(raw);
+      if (!on && !off) fail('--discarded 需要 on|off');
+      if (Boolean(project.discarded) !== on) {
+        if (on) project.discarded = true;
+        else delete project.discarded;
+        changes.push(on ? '已标记为废案' : '已取消废案标记');
+      }
+    }
     if (rawParams !== undefined) {
       const incoming = readParamsFlag(rawParams);
       const next = { ...(project.params || {}) };
@@ -641,8 +652,8 @@ async function cmdProject() {
       else delete project.params;
     }
     if (!changes.length) {
-      if (flags.name === undefined && flags.style === undefined && rawParams === undefined) {
-        fail('用法：manga project set [--project slug] [--name 名字] [--style mono|color|sketch|real|3d] [--params \'{"lora_data":"<lora:...:0.8>"}\']');
+      if (flags.name === undefined && flags.style === undefined && rawParams === undefined && flags.discarded === undefined) {
+        fail('用法：manga project set [--project slug] [--name 名字] [--style mono|color|sketch|real|3d] [--discarded on|off] [--params \'{"lora_data":"<lora:...:0.8>"}\']');
       }
       return out({ ok: true, project }, `项目「${project.name}」没有变化`);
     }
@@ -1470,7 +1481,7 @@ function cmdHelp() {
 
   项目与页面
     manga project new --name "名字" [--size page] [--canvas 896x1152] [--style color] [--refs]
-    manga project set [--project slug] [--name 名字] [--style color] [--params '{"lora_data":"<lora:...:0.8>"}']  改项目设置 / 工作流参数（--params 别名 --config，值写 null 清除）
+    manga project set [--project slug] [--name 名字] [--style color] [--discarded on|off] [--params '{"lora_data":"<lora:...:0.8>"}']  改项目设置 / 废案标记 / 工作流参数（--params 别名 --config，值写 null 清除）
     manga project refs on|off                    开启 / 关闭项目的人物参考（SnapRef）
     manga project list | show | delete
     manga character list                         项目角色表（外貌只写一次）

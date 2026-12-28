@@ -48,7 +48,7 @@ export async function listProjects(dir) {
     const project = await readJson(join(projectsDir(dir), entry.name, 'project.json'), null);
     if (project) out.push(project);
   }
-  return out.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  return out.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 }
 
 export async function getProject(dir, slug) {

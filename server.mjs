@@ -550,9 +550,13 @@ async function route(req, res, url) {
           images: store.items.length,
           covers,
           cover: currentImages[0] || '',
-          updatedAt: latest?.at || project.createdAt,
+          discarded: Boolean(project.discarded),
+          createdAt: project.createdAt || '',
+          updatedAt: latest?.at || project.createdAt || '',
         });
       }
+      // 默认最新在前（updatedAt 降序）
+      withCover.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
       return json(res, 200, { projects: withCover });
     }
     if (method === 'POST') {
@@ -594,6 +598,10 @@ async function route(req, res, url) {
         if (payload.generation) project.generation = { ...(project.generation || {}), ...payload.generation };
         if (Array.isArray(payload.canvas)) project.canvas = payload.canvas;
         if (typeof payload.useRefs === 'boolean') project.useRefs = payload.useRefs;
+        if (typeof payload.discarded === 'boolean') {
+          if (payload.discarded) project.discarded = true;
+          else delete project.discarded;
+        }
         if (payload.params) project.params = { ...(project.params || {}), ...payload.params };
         const beforeCharacters = normalizeCharacters(project.characters);
         let nextCharacters = null;
