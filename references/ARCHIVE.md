@@ -19,6 +19,7 @@
     ├── pages/pNN.json              # 一页一个文件（创作格式见 FORMAT.md）
     ├── versions.json               # 版本索引 + 当前采用版本
     ├── versions/<id>.json          # 单版提示词与版面 items 快照
+    ├── story.md                    # 可选：Agent 维护的剧情档案（纯 Markdown，引擎不读写，规则见 TECHNIQUES.md）
     └── images/<sha256>.<ext>       # 生成图、参考图、涂鸦图，按内容哈希命名
 ```
 
