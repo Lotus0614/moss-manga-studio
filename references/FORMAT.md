@@ -98,10 +98,9 @@
 | `text` | 必填，要画的字原文，换行 `\n`（长句分行利于竖排） |
 | `kind` | 见下表，默认 `speech`；写 `""` 不拼气泡形态 |
 | `bbox` | 竖排通常窄而高（常见宽 80–100、高 150–300，按字数调） |
-| `desc` | 只写**位置 + 说话人**（不重复形状）：`in the TOP LEFT of PANEL ONE, SPOKEN BY CHARACTER ONE - RIN` |
+| `desc` | 只写**位置 + 说话人**（不重复形状）：`in the TOP LEFT of PANEL ONE, SPOKEN BY CHARACTER ONE - RIN` ，如果是画外音不用加 |
 | `vertical` | 可选布尔，不写跟随页面 `vertical` |
 
-特殊 `desc`：画外音写位置 + `SPOKEN BY ...` 并配 `speech-notail`；旁白写 `in the LEFT EDGE of PANEL TWO. It is the narrator, not a character speaking.`；拟声词（`sfx`）只写位置（如 `laid over the CENTRE of PANEL ONE`），可跨格。气泡没有“尾巴方向”字段；竖排数字、人名空格、内心气泡小圆链见 `TECHNIQUES.md` §8。
 
 | `kind` | 用途 | `kind` | 用途 |
 | --- | --- | --- | --- |
