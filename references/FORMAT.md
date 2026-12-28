@@ -54,7 +54,7 @@
 1. **`cast` 管外貌与参考图**：`ref` 为角色 `id`，`variant` 可选变种 `id`，`weight` 可选 `0–2` 覆盖参考图权重。SnapRef 参考图注入**只看 `cast`**。
 2. **`character` 框管位置和姿势**：`bbox` 圈人、`desc` 写位置与姿势。两者独立：只配 `cast` 不放 `character` 框，人没有画面位置；只放 `character` 框不配 `cast`（默认 `castAt: "summary"`）也会把外貌汇入角色表，但不注入参考图。**常规做法：两者配同一 `ref + variant`**。
 3. **角色表去重**：summary 末尾角色表 = `page.cast` + `castAt` 非 `"item"` 的 `character` 框，按 `ref|variant` 去重；同角色两个变种占两行、名字各带变种标。
-4. **变种默认差异**：CLI `page cast add` 不写 `--variant` 自动取第一个变种；手写页面 JSON 省略 `variant` 则用基础角色（无变种差分）。变种缺参考图回退基础参考图；同角色同页多变种参考图只取第一个变种的图。
+4. **同角色多变种**：`cast` 里可放同一 `ref` 的多条不同 `variant`（例如基础服与战斗服同页出现），summary 角色表各占一行；各自有参考图时各占一个参考图槽位，若回退到同一张基础参考图则只放一次，也可给不同条目各配 `weight`。CLI `page cast add` 不写 `--variant` 自动取第一个变种；手写页面 JSON 省略 `variant` 则用基础角色（无变种差分）。
 5. **`castAt`**：
    - `"summary"`（默认推荐）：格子 caption 只编译 `desc`，外貌统一放 summary 角色表。
    - `"item"`：把该角色「基础 + 变种 `look`」直接拼到这格 `desc` 后，且不汇入 summary 角色表。用于多参考串特征需格内锁外貌，或镜头特例（特例写进 `desc`）。

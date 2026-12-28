@@ -81,8 +81,8 @@
   1. `cast` 条目指定的变种有 `ref` → 用该变种参考图；
   2. 变种没有 `ref` → 回退角色基础 `ref`；
   3. 角色基础也没有 `ref` → 该角色只靠 `look` 文本出图；
-  4. 同一角色同页配了多个变种 → 参考图取第一次出现的变种并给 warning（summary 角色表仍按 `ref|variant` 各占一行）；
-  5. 多个不同角色有参考图 → `multi_character=true`；参考图最多 8 张，产出 `reference_1..8`、`weight_1..8`、`enable_snapref`、`mix_roles` 等自动占位符值。
+  4. 同一角色同页配了多个变种 → 按 `ref|variant` 各自解析参考图，解析到**不同图片文件**时各占一个参考图槽位（携带该 `cast` 条目自己的 `weight`）；回退到同一张图片文件时只放一个槽位（summary 角色表始终按 `ref|variant` 各占一行）；
+  5. 最终参考图数量 `refs.length > 1` → `multi_character=true`、`multiCharacter=true`；参考图最多 8 张，产出 `reference_1..8`、`weight_1..8`、`enable_snapref`、`mix_roles` 等自动占位符值。
 - 整页无可用参考图、或 `project.useRefs === false`、或 `render --no-ref` → 走普通 `workflow.name`；有参考图时优先用 `snapref.name`（未单独配置时要求普通工作流自带 SnapRef 占位符）。
 
 ### 2.3 角色级联与资产清理

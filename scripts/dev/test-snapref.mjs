@@ -112,15 +112,24 @@ await test('变种没有自己的参考图时回退基础图', () => {
   assert.equal(plan.refs[0].file, 'base.png');
 });
 
-await test('同一角色同页多个变种：仍带参考图 + warning', () => {
+await test('同一角色同页多个变种：不同参考图各占槽位，同一张图不重复占槽', () => {
   const plan = planPageReferences({
     page: { items: [item('c1', 'coat'), item('c2', 'plain')], cast: [{ ref: 'rin', variant: 'coat' }, { ref: 'rin', variant: 'plain' }] },
     project,
   });
   assert.equal(plan.enabled, true);
-  assert.equal(plan.refs.length, 1);
+  assert.equal(plan.refs.length, 2);
   assert.equal(plan.refs[0].variantId, 'coat');
-  assert.ok(plan.warnings.some((w) => w.code === 'character.ref.multiVariant'));
+  assert.equal(plan.refs[0].file, 'variant.png');
+  assert.equal(plan.refs[1].variantId, 'plain');
+  assert.equal(plan.refs[1].file, 'base.png');
+  assert.ok(!plan.warnings.some((w) => w.code === 'character.ref.multiVariant'));
+
+  const sameFile = planPageReferences({
+    page: { cast: [{ ref: 'rin' }, { ref: 'rin', variant: 'plain' }] },
+    project,
+  });
+  assert.equal(sameFile.refs.length, 1, '两个变种都回退基础图时只放一张参考图');
 });
 
 await test('无参考图角色 / 关闭开关 / --no-ref', () => {

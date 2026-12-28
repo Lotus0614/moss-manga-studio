@@ -494,8 +494,15 @@ export async function cascadeCharacterChanges(dir, slug, beforeCharacters, after
         const { variant: _drop, ...rest } = entry;
         return rest;
       });
-      if (JSON.stringify(adjusted) !== JSON.stringify(page.cast)) changed = true;
-      page.cast = adjusted;
+      const seen = new Set();
+      const deduped = adjusted.filter((entry) => {
+        const key = `${entry.ref}|${entry.variant || ''}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      if (deduped.length !== page.cast.length || JSON.stringify(deduped) !== JSON.stringify(page.cast)) changed = true;
+      page.cast = deduped;
     }
 
     page.items = (page.items || []).map((item) => {

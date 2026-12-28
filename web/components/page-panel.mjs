@@ -1,7 +1,7 @@
 // 右栏：页面属性。字段来自 config/manga.mjs 的 PAGE，加字段不用改这里。
-// 「本页角色」是页面级独立配置（page.cast）：勾选角色、选对应变种，
-// 添加后自动进 summary 角色表和参考图计划，不受角色框绑定；hover 展示参考图。
-// 有参考图的角色可以单独调权重（page.cast[].weight），页面还可以覆盖 fidelity。
+// 「本页角色」是页面级独立配置（page.cast）：列表卡片形式维护，同一角色可加多条不同变种，
+// 添加后进 summary 角色表和参考图计划，不受角色框绑定；hover 卡片展示对应变种参考图。
+// 有参考图的条目可以单独调权重（page.cast[].weight），页面还可以覆盖 fidelity。
 // 标了 advanced 的字段（summary.meta / summary.caption）收在「高级选项」里。
 // 控件和格子表单共用 item-form 的 Field：tags / palette 这类才不会被当成文本框。
 
@@ -11,13 +11,20 @@ import { castOfPage, normalizeCastWeight } from '../../core/characters.mjs';
 import { resolveCharacterReference, clampFidelity } from '../../core/references.mjs';
 import { Field } from './item-form.mjs';
 import AdvancedBox, { splitFields } from './advanced.mjs';
-import { Select } from './ui.mjs';
+import { Select, Button, IconButton } from './ui.mjs';
 
 const DEFAULT_FIDELITY = 0.85;
 const clampWeight = (raw) => {
   const n = Number(raw);
   if (!Number.isFinite(n)) return 1;
   return Math.round(Math.min(2, Math.max(0, n)) * 100) / 100;
+};
+const entryKey = (entry) => `${entry.ref}|${entry.variant || ''}`;
+const buildEntry = ({ ref, variant, weight }) => {
+  const out = { ref };
+  if (variant) out.variant = variant;
+  if (weight !== undefined) out.weight = weight;
+  return out;
 };
 
 export default function PagePanel({ slug, page, mutate, setSelection, characters = [], selection = null, project = null, config = null }) {
@@ -44,7 +51,7 @@ export default function PagePanel({ slug, page, mutate, setSelection, characters
       alive = false;
     };
   }, [wfName]);
-  const castOf = (id) => cast.find((entry) => entry.ref === id) || null;
+  const charById = (id) => characters.find((c) => c.id === id) || null;
   const selectedIds = selection
     ? Array.isArray(selection.ids) && selection.ids.length
       ? selection.ids
@@ -62,20 +69,79 @@ export default function PagePanel({ slug, page, mutate, setSelection, characters
     mutate((cur) => ({ ...cur, cast: nextCast }));
   }
 
-  /** 改本页角色权重；weight 传 undefined 表示恢复默认（删掉页面覆盖） */
-  function setCastWeight(char, weight) {
+  /** 改第 index 张卡片（不按下标外的 ref 匹配，避免同角色多卡片时改错卡） */
+  function patchCastEntry(index, nextEntry) {
+    setCast(cast.map((entry, i) => (i === index ? nextEntry : entry)));
+    setHoverRef(null);
+  }
+
+  function setEntryRef(index, nextRef) {
+    const current = cast[index];
+    const nextChar = charById(nextRef);
+    if (!current || !nextChar || nextRef === current.ref) return;
+    const used = new Set(cast.filter((_, i) => i !== index).map(entryKey));
+    const variants = Array.isArray(nextChar.variants) ? nextChar.variants : [];
+    const ids = variants.map((v) => v.id);
+    const firstDefault = ids[0] || '';
+    const candidates = [
+      ...(current.variant && ids.includes(current.variant) ? [current.variant] : []),
+      ...(firstDefault !== '' ? [firstDefault] : []),
+      ...ids,
+      '',
+    ];
+    const picked = [...new Set(candidates)].find((v) => !used.has(`${nextRef}|${v}`));
+    if (picked === undefined) {
+      toast(`「${nextChar.name || nextChar.id}」在本页可加的变种都已在列表里了`);
+      return;
+    }
+    patchCastEntry(index, buildEntry({ ref: nextRef, variant: picked, weight: undefined }));
+  }
+
+  function setEntryVariant(index, variant) {
+    const current = cast[index];
+    if (!current || (current.variant || '') === (variant || '')) return;
+    patchCastEntry(index, buildEntry({ ref: current.ref, variant: variant || '', weight: current.weight }));
+  }
+
+  function setCastWeight(index, weight) {
+    const current = cast[index];
+    if (!current) return;
     const nextWeight = weight === undefined ? undefined : normalizeCastWeight(weight);
-    let touched = false;
-    const next = cast.map((entry) => {
-      if (entry.ref !== char.id || touched) return entry;
-      touched = true;
-      if (nextWeight === undefined) {
-        const { weight: _drop, ...rest } = entry;
-        return rest;
+    patchCastEntry(index, buildEntry({ ref: current.ref, variant: current.variant, weight: nextWeight }));
+  }
+
+  function removeCastEntry(index) {
+    setCast(cast.filter((_, i) => i !== index));
+    setHoverRef(null);
+  }
+
+  /** 给「添加角色」找一个尚未占用的组合：优先没进本页的角色（默认变种），其次同角色未用的变种/基础 */
+  function findAddableEntry() {
+    const used = new Set(cast.map(entryKey));
+    for (const char of characters) {
+      if (cast.some((e) => e.ref === char.id)) continue;
+      const firstVariant = char.variants?.[0]?.id || '';
+      const entry = buildEntry({ ref: char.id, variant: firstVariant });
+      if (!used.has(entryKey(entry))) return entry;
+    }
+    for (const char of characters) {
+      const candidates = [...(char.variants || []).map((v) => v.id), ''];
+      for (const v of candidates) {
+        const entry = buildEntry({ ref: char.id, variant: v });
+        if (!used.has(entryKey(entry))) return entry;
       }
-      return { ...entry, weight: nextWeight };
-    });
-    setCast(next);
+    }
+    return null;
+  }
+
+  const addableEntry = findAddableEntry();
+  function addCharacter() {
+    const next = findAddableEntry();
+    if (!next) {
+      toast('所有角色及其变种都已在列表里了');
+      return;
+    }
+    setCast([...cast, next]);
   }
 
   /** 页面级 fidelity 覆盖；undefined 表示恢复跟随项目 / 全局 / 工作流默认 */
@@ -96,53 +162,17 @@ export default function PagePanel({ slug, page, mutate, setSelection, characters
     : DEFAULT_FIDELITY;
   const pageFidelity = clampFidelity(page.fidelity);
   const fidelityValue = pageFidelity ?? inheritedFidelity;
-  const hasRef = characters.some((char) => {
-    const entry = castOf(char.id);
-    if (!entry) return false;
+  const hasRef = cast.some((entry) => {
+    const char = charById(entry.ref);
+    if (!char) return false;
     return Boolean(resolveCharacterReference(char, entry.variant || '')?.ref?.file);
   });
 
-  function toggleCharacter(char, on) {
-    if (on) {
-      if (castOf(char.id)) return;
-      const firstVariant = Array.isArray(char.variants) ? char.variants[0]?.id : '';
-      const entry = firstVariant ? { ref: char.id, variant: firstVariant } : { ref: char.id };
-      setCast([...cast, entry]);
-      return;
-    }
-    const removed = cast.filter((entry) => entry.ref === char.id).length;
-    setCast(cast.filter((entry) => entry.ref !== char.id));
-    if (removed > 1) toast(`已从本页角色移除「${char.name || char.id}」的 ${removed} 个条目`);
-  }
-
-  function setVariant(char, variant) {
-    const next = [];
-    let placed = false;
-    for (const entry of cast) {
-      if (entry.ref !== char.id) {
-        next.push(entry);
-        continue;
-      }
-      if (placed) continue;
-      next.push(variant ? { ref: char.id, variant } : { ref: char.id });
-      placed = true;
-    }
-    if (!placed) next.push(variant ? { ref: char.id, variant } : { ref: char.id });
-    setCast(next);
-    setHoverRef((prev) => {
-      if (!prev || prev.charId !== char.id) return prev;
-      const picked = resolveCharacterReference(char, variant || '');
-      return { ...prev, src: picked?.ref?.file ? `/media/${slug}/${picked.ref.file}` : '' };
-    });
-  }
-
-  function showRefPreview(event, char) {
-    const entry = castOf(char.id);
-    const variantId = entry ? entry.variant || '' : char.variants?.[0]?.id || '';
+  function showRefPreview(event, char, entry) {
+    const variantId = entry?.variant || '';
     const picked = resolveCharacterReference(char, variantId);
     const rect = event.currentTarget.getBoundingClientRect();
     setHoverRef({
-      charId: char.id,
       src: picked?.ref?.file ? `/media/${slug}/${picked.ref.file}` : '',
       name: char.name || char.id,
       left: Math.max(8, rect.left - 236),
@@ -169,48 +199,70 @@ export default function PagePanel({ slug, page, mutate, setSelection, characters
         <span class="count">${cast.length}</span>
       </div>
       ${characters.length
-        ? html`<div class="col" style="gap:6px">
-            ${characters.map((char) => {
-              const entry = castOf(char.id);
-              const active = Boolean(entry);
-              const variants = Array.isArray(char.variants) ? char.variants : [];
-              const currentVariant = entry?.variant || '';
-              const picked = active ? resolveCharacterReference(char, currentVariant) : null;
+        ? html`<div class="page-cast-list">
+            ${cast.length === 0 ? html`<span class="hint">还没有本页角色，点下面「添加角色」加入。</span>` : null}
+            ${cast.map((entry, index) => {
+              const char = charById(entry.ref);
+              const variants = Array.isArray(char?.variants) ? char.variants : [];
+              const currentVariant = entry.variant || '';
+              const variantLabel = currentVariant
+                ? variants.find((v) => v.id === currentVariant)?.name || currentVariant
+                : '基础';
+              const picked = char ? resolveCharacterReference(char, currentVariant) : null;
               const hasOwnRef = Boolean(picked?.ref?.file);
               const defaultWeight = clampWeight(picked?.ref?.weight ?? 1);
-              const weightValue = clampWeight(entry?.weight ?? defaultWeight);
+              const weightValue = clampWeight(entry.weight ?? defaultWeight);
+              const charOptions = charOptionsFor(entry.ref, characters);
+              // 已被本列表其他卡片占用的变种不再放进当前卡选项，天然杜绝重复 ref|variant
+              const usedByOtherCards = new Set(
+                cast.filter((_, i) => i !== index && cast[i].ref === entry.ref).map((e) => e.variant || '')
+              );
+              const variantOptions = [
+                ...(currentVariant === '' || !usedByOtherCards.has('') ? [{ value: '', label: '基础' }] : []),
+                ...variants
+                  .filter((v) => v.id === currentVariant || !usedByOtherCards.has(v.id))
+                  .map((v) => ({ value: v.id, label: v.name || v.id })),
+              ];
+              if (currentVariant && !variantOptions.some((o) => o.value === currentVariant)) {
+                variantOptions.push({ value: currentVariant, label: variantLabel });
+              }
               return html`<div
-                class=${`cast-pick ${active ? 'on' : ''}`}
-                key=${char.id}
-                onMouseEnter=${(e) => showRefPreview(e, char)}
+                class="page-cast-card"
+                key=${index}
+                onMouseEnter=${(e) => char && showRefPreview(e, char, entry)}
                 onMouseLeave=${() => setHoverRef(null)}
               >
-                <label class="cast-pick-main">
-                  <input
-                    type="checkbox"
-                    checked=${active}
-                    onChange=${(e) => toggleCharacter(char, e.currentTarget.checked)}
+                <div class="page-cast-head">
+                  <${Select}
+                    class="page-cast-char"
+                    size="sm"
+                    value=${entry.ref}
+                    options=${charOptions}
+                    onChange=${(v) => setEntryRef(index, v)}
                   />
-                  <span class="grow ellipsis cast-pick-name" title=${char.name || char.id}>${char.name || char.id}</span>
-                </label>
-                ${active && variants.length
-                  ? html`<div class="cast-pick-variant-row">
-                      <span class="cast-pick-variant-label">变种</span>
-                      <${Select}
-                        class="cast-pick-variant"
-                        size="sm"
-                        value=${currentVariant}
-                        options=${[
-                          { value: '', label: '基础' },
-                          ...variants.map((variant) => ({ value: variant.id, label: variant.name || variant.id })),
-                        ]}
-                        onChange=${(v) => setVariant(char, v || '')}
-                      />
-                    </div>`
-                  : null}
-                ${active && hasOwnRef
-                  ? html`<div class="cast-pick-weight-row">
-                      <span class="cast-pick-variant-label">权重</span>
+                  <${IconButton}
+                    icon="trash"
+                    label="从本页移除"
+                    title="从本页角色移除（只移除这张卡，不影响画布上的角色框和角色表设定）"
+                    variant="ghost"
+                    size="sm"
+                    class="page-cast-del"
+                    onClick=${() => removeCastEntry(index)}
+                  />
+                </div>
+                <div class="page-cast-row">
+                  <span class="page-cast-label">变种</span>
+                  <${Select}
+                    class="page-cast-variant"
+                    size="sm"
+                    value=${currentVariant}
+                    options=${variantOptions}
+                    onChange=${(v) => setEntryVariant(index, v || '')}
+                  />
+                </div>
+                ${hasOwnRef
+                  ? html`<div class="page-cast-row">
+                      <span class="page-cast-label">权重</span>
                       <input
                         type="range"
                         min="0"
@@ -218,7 +270,7 @@ export default function PagePanel({ slug, page, mutate, setSelection, characters
                         step="0.05"
                         value=${weightValue}
                         title=${`默认 ${defaultWeight.toFixed(2)}`}
-                        onInput=${(e) => setCastWeight(char, Number(e.currentTarget.value))}
+                        onInput=${(e) => setCastWeight(index, Number(e.currentTarget.value))}
                       />
                       <span class="cast-pick-weight-val">${weightValue.toFixed(2)}</span>
                       <button
@@ -226,12 +278,19 @@ export default function PagePanel({ slug, page, mutate, setSelection, characters
                         class="cast-reset"
                         title="恢复默认权重"
                         disabled=${entry.weight === undefined}
-                        onClick=${() => setCastWeight(char, undefined)}
+                        onClick=${() => setCastWeight(index, undefined)}
                       >↺</button>
                     </div>`
                   : null}
               </div>`;
             })}
+            <${Button}
+              icon="plus"
+              size="sm"
+              class="page-cast-add"
+              disabled=${!addableEntry}
+              onClick=${addCharacter}
+            >添加角色</${Button}>
             ${hasRef
               ? html`<div class="cast-fidelity">
                   <div class="cast-fidelity-head">
@@ -294,4 +353,12 @@ export default function PagePanel({ slug, page, mutate, setSelection, characters
         </div>`
       : null}
   </div>`;
+}
+
+function charOptionsFor(currentRef, characters) {
+  const opts = characters.map((c) => ({ value: c.id, label: c.name || c.id }));
+  if (currentRef && !opts.some((o) => o.value === currentRef)) {
+    return [{ value: currentRef, label: currentRef }, ...opts];
+  }
+  return opts;
 }

@@ -3,7 +3,7 @@
 // 约定：
 //   - 角色 / 变种都可以挂一张参考人设图（ref 元数据见 characters.mjs）
 //   - 变种有 ref 就用变种的；没有就回退角色的基础 ref
-//   - 同一角色同页出现多个变种：参考图只取第一次出现的变种，并给 warning
+//   - 同一角色同页可配多个变种：不同参考图文件各占一个槽位（同一张图文件只放一次），各自用自己的 weight
 //   - 本页一张可用参考图都没有 → enable_snapref=false，不上传、不走 SnapRef 工作流
 //
 // 这个模块是纯函数：不读文件、不连 ComfyUI，输出给 render / CLI / 测试共用。
@@ -74,51 +74,26 @@ export function planPageReferences({ page, project, opts = {} } = {}) {
     Boolean(opts.noRef || opts['no-ref']) || project?.useRefs === false;
 
   const entries = new Map();
-  const variantWarned = new Set();
   const cast = castOfPage(page);
   cast.forEach((entry, index) => {
     const char = byId.get(entry.ref);
     if (!char) return;
     const variantId = String(entry.variant || '');
-    const target = `cast:${index}`;
-    if (!entries.has(char.id)) {
-      const picked = resolveCharacterReference(char, variantId);
-      entries.set(char.id, {
-        charId: char.id,
-        variantId,
-        firstVariantId: variantId,
-        from: picked?.from || null,
-        ref: picked?.ref || null,
-        weight: entry.weight,
-        itemId: target,
-      });
-      return;
-    }
-    const previous = entries.get(char.id);
-    if (previous.variantId !== variantId) {
-      // 参考图仍带上：第一次出现的变种没图、后面的变种有图时也能用上
-      if (!previous.ref) {
-        const picked = resolveCharacterReference(char, variantId);
-        if (picked) {
-          previous.ref = picked.ref;
-          previous.from = picked.from;
-          previous.variantId = variantId;
-          previous.weight = entry.weight;
-        }
-      }
-      if (!variantWarned.has(char.id)) {
-        variantWarned.add(char.id);
-        warnings.push({
-          level: 'warn',
-          code: 'character.ref.multiVariant',
-          message: `同一页里角色「${char.id}」出现了多个变种，参考图只采用第一次出现的变种「${previous.firstVariantId || '基础'}」（或其后第一个有参考图的变种）`,
-          target,
-        });
-      }
-    }
+    const key = `${char.id}|${variantId}`;
+    if (entries.has(key)) return;
+    const picked = resolveCharacterReference(char, variantId);
+    entries.set(key, {
+      charId: char.id,
+      variantId,
+      from: picked?.from || null,
+      ref: picked?.ref || null,
+      weight: entry.weight,
+      itemId: `cast:${index}`,
+    });
   });
 
   const allRefs = [];
+  const seenFiles = new Set();
   for (const entry of entries.values()) {
     if (!entry.ref) {
       if (project?.useRefs === true) {
@@ -131,6 +106,9 @@ export function planPageReferences({ page, project, opts = {} } = {}) {
       }
       continue;
     }
+    // 同一角色的多个变种允许各占一个参考图槽位；若回退到同一张图片文件则只放一次
+    if (seenFiles.has(entry.ref.file)) continue;
+    seenFiles.add(entry.ref.file);
     allRefs.push(entry);
   }
 

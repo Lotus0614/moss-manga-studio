@@ -102,7 +102,7 @@ manga doctor                          # 查文件 / 占位符 / SnapRefMoss 节�
 | `{{enable_snapref}}` | 本页有可用角色参考图 = `true`，否则 `false` |
 | `{{reference_1}}`…`{{reference_8}}` | 上传到 ComfyUI `input/moss_ref/` 的参考图文件名，空位填 `none` |
 | `{{weight_1}}`…`{{weight_8}}` | 参考图权重（默认 1） |
-| `{{multi_character}}` | 本页用了多个不同角色的参考图 = `true` |
+| `{{multi_character}}` | 本页用到的参考图超过 1 张（槽位数 > 1，含同角色不同变种各占一张）= `true` |
 | `{{mix_roles}}` | 用到的槽位填 `char`，其余 `style` |
 
 其余 `mode` / `strength` / `fidelity` / `character_strength` / `style_strength` / `style_share` 是普通工作流参数，可在全局 / 项目设置里调。

@@ -97,12 +97,12 @@ node manga.mjs character ref list
 node manga.mjs page cast list --page 12
 node manga.mjs page cast add --page 12 --ref rin [--variant school] [--weight 1.2]
 node manga.mjs page cast weight --page 12 --ref rin [--variant school] (--weight 1.2 | --default)
-node manga.mjs page cast remove --page 12 --ref rin
+node manga.mjs page cast remove --page 12 --ref rin [--variant school]
 ```
 
-- `cast` 决定角色表外貌与参考图注入；画面位置仍需配 `character` 框（见 `FORMAT.md` §3.1）。
+- `cast` 决定角色表外貌与参考图注入；画面位置仍需配 `character` 框（见 `FORMAT.md` §3.1）。同一 `ref` 可添加多个不同 `variant`（同页多变种各占角色表一行、各自参考图各占槽位），完全相同的 `ref + variant` 只保留一条。
 - `cast add` 不写 `--variant` 自动用第一个变种；`weight` 范围 `0–2`（`--default` 恢复默认）。页面保真度用 `page set --patch '{"fidelity":0.9}'`（0–1）。
-- `page cast remove --ref X` 会移除该角色在 `cast` 中的**全部变种条目**。
+- `page cast remove` 不带 `--variant` 移除该角色在 `cast` 中的全部变种条目，带 `--variant` 只移除对应那条。同一角色在本页有多个变种条目时，`weight` / `remove` 指定变体须带 `--variant`（基础角色写 `--variant ""`）。
 
 ## 5. 页面读写与 `page set` 补丁
 

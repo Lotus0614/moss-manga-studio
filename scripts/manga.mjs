@@ -978,6 +978,13 @@ async function cmdPage() {
         if (weight === undefined) fail(`--weight 不是合法数字：${flags.weight}`);
         entry.weight = weight;
       }
+      const duplicate = cast.some((e) => e.ref === ref && (e.variant || '') === variant);
+      if (duplicate) {
+        return out(
+          { ok: true, cast, page: page.id, unchanged: true },
+          `「${ref}」${variant ? `（${variant}）` : ''}已在第 ${page.index} 页的本页角色中（同角色可再加其他 --variant）`
+        );
+      }
       const nextCast = normalizeCast([...cast, entry]);
       const saved = await savePage(DIR, project.slug, { ...page, cast: nextCast }, { actor: 'cli' });
       return out(
@@ -985,10 +992,19 @@ async function cmdPage() {
         `已把「${ref}」${variant ? `（${variant}）` : ''}加入第 ${page.index} 页的本页角色`
       );
     }
+    const hasVariantFlag = flags.variant !== undefined;
+    const wantedVariant = cleanCharacterId(flags.variant);
+    const variantLabel = (v) => (v ? `（${v}）` : '');
     if (sub === 'weight') {
-      const wantedVariant = cleanCharacterId(flags.variant);
-      const index = cast.findIndex((entry) => entry.ref === ref && (!wantedVariant || (entry.variant || '') === wantedVariant));
-      if (index < 0) fail(`第 ${page.index} 页的本页角色里没有「${ref}」${wantedVariant ? `（${wantedVariant}）` : ''}`);
+      const matches = cast
+        .map((entry, i) => ({ entry, i }))
+        .filter(({ entry }) => entry.ref === ref && (!hasVariantFlag || (entry.variant || '') === wantedVariant));
+      if (!hasVariantFlag && cast.filter((entry) => entry.ref === ref).length > 1) {
+        const list = cast.filter((entry) => entry.ref === ref).map((entry) => entry.variant || '基础').join(', ');
+        fail(`「${ref}」在第 ${page.index} 页有多个变种条目（${list}），请用 --variant 指定要改哪一个（基础角色写 --variant ""）`);
+      }
+      const index = matches[0]?.i ?? -1;
+      if (index < 0) fail(`第 ${page.index} 页的本页角色里没有「${ref}」${hasVariantFlag ? variantLabel(wantedVariant) || '（基础）' : ''}`);
       const clearing = flags.default === true || flags.reset === true;
       if (!clearing && (flags.weight === undefined || flags.weight === true || flags.weight === '')) {
         fail('需要 --weight <0-2>，或用 --default 恢复默认权重');
@@ -1004,20 +1020,26 @@ async function cmdPage() {
         return { ...entry, weight };
       });
       const saved = await savePage(DIR, project.slug, { ...page, cast: nextCast }, { actor: 'cli' });
+      const label = `${ref}${hasVariantFlag ? variantLabel(wantedVariant) || '（基础）' : ''}`;
       return out(
         { ok: true, cast: saved.page.cast, page: saved.page },
         weight === undefined
-          ? `已恢复「${ref}」在第 ${page.index} 页的默认权重`
-          : `已把「${ref}」在第 ${page.index} 页的权重设为 ${weight}`
+          ? `已恢复「${label}」在第 ${page.index} 页的默认权重`
+          : `已把「${label}」在第 ${page.index} 页的权重设为 ${weight}`
       );
     }
     if (sub === 'remove') {
-      const nextCast = cast.filter((entry) => entry.ref !== ref);
-      if (nextCast.length === cast.length) fail(`第 ${page.index} 页的本页角色里没有「${ref}」`);
+      const nextCast = cast.filter(
+        (entry) => entry.ref !== ref || (hasVariantFlag && (entry.variant || '') !== wantedVariant)
+      );
+      if (nextCast.length === cast.length) {
+        fail(`第 ${page.index} 页的本页角色里没有「${ref}」${hasVariantFlag ? variantLabel(wantedVariant) || '（基础）' : ''}`);
+      }
       const saved = await savePage(DIR, project.slug, { ...page, cast: nextCast }, { actor: 'cli' });
+      const label = `${ref}${hasVariantFlag ? variantLabel(wantedVariant) || '（基础）' : ''}`;
       return out(
         { ok: true, cast: saved.page.cast, page: saved.page },
-        `已从第 ${page.index} 页的本页角色移除「${ref}」`
+        `已从第 ${page.index} 页的本页角色移除「${label}」`
       );
     }
     fail('用法：manga page cast list|add|remove|weight --page N [--ref ID] [--variant V] [--weight W]');
@@ -1465,7 +1487,7 @@ function cmdHelp() {
     manga page list
     manga page show --page N [--summary]
     manga page set  --page N --file patch.json   items 按 id 合并
-    manga page cast list|add|remove|weight --page N [--ref ID] [--variant V] [--weight W]   本页角色（独立于角色框）
+    manga page cast list|add|remove|weight --page N [--ref ID] [--variant V] [--weight W]   本页角色（同角色可加多个不同变种；remove 带 --variant 只删该变种）
     manga page delete --page N                    删除页面、版本与不再被引用的图片，重排其余页码
    manga version list [--page N] | manga version apply --id vNNN | manga version delete --id vNNN
 
