@@ -473,33 +473,72 @@ a { color: inherit; }
 .head-pop input[type="range"] { flex: 1; min-width: 0; }
 .head-pop .mono.small { flex: none; color: var(--mid); }
 
-/* 修图弹窗：上面工具栏，中间原图 + 涂鸦层，下面提示词 */
-.modal.edit-modal { width: min(940px, 100%); }
-.edit-modal .body { gap: 10px; }
+/* 修图弹窗：左侧大图 + 顶部图标工具栏，右侧说明 / 提示词 / 操作按钮
+   注意：必须用 .modal.edit-modal.wide 这种更高优先级选择器，否则会输给后面 1146 行的 .modal.wide */
+.modal.edit-modal.wide {
+  width: min(1440px, 95vw);
+  height: 94vh;
+  max-height: 94vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.modal.edit-modal.wide > .body {
+  flex: 1;
+  min-height: 0;
+  display: block;
+  padding: 12px;
+  overflow: hidden;
+}
+.edit-layout { display: flex; gap: 14px; height: 100%; min-height: 0; }
+.edit-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+
 .edit-tools {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--line);
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
 }
+.edit-tool-group { display: flex; align-items: center; gap: 4px; }
+.edit-modal .edit-tools .icon-btn { width: 34px; height: 34px; color: var(--text); }
+.edit-modal .edit-tools .icon-btn.on { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+.edit-tool-sep { flex: none; width: 1px; height: 22px; background: var(--line); }
+.edit-size-ctl { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.edit-size-ctl input[type="range"] { width: 80px; accent-color: var(--brand); }
+.edit-size-val { width: 18px; text-align: right; }
+
+.edit-viewport {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-2);
+}
+/* width:fit-content + flex:none 让容器紧贴 img，保证绝对定位 SVG 与图片像素 1:1 对齐 */
 .edit-canvas {
   position: relative;
-  justify-self: center; /* 网格子项默认会被拉满，图就偏左了 */
-  align-self: center;
+  flex: none;
   width: fit-content;
   line-height: 0;
-  max-width: 100%;
   border: 1px solid var(--edge);
   background: #fff;
 }
 .edit-canvas img {
   display: block;
-  max-height: 56vh;
-  max-width: 100%;
   width: auto;
   height: auto;
+  max-width: calc(95vw - 370px);
+  max-height: calc(94vh - 156px);
   user-select: none;
   -webkit-user-drag: none;
 }
@@ -511,42 +550,67 @@ a { color: inherit; }
   cursor: crosshair;
   touch-action: none;
 }
+.edit-draw.picking { cursor: crosshair; }
+
 .edit-swatches { display: flex; align-items: center; gap: 5px; }
 .edit-swatches .sw {
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   border: 1px solid var(--edge);
+  border-radius: 4px;
   padding: 0;
   cursor: pointer;
 }
 .edit-swatches .sw.on { outline: 2px solid var(--brand); outline-offset: 1px; }
 .edit-swatches .sw-pick {
-  width: 20px;
-  height: 18px;
+  width: 26px;
+  height: 24px;
   padding: 0;
   border: 1px solid var(--line);
+  border-radius: 4px;
   background: none;
   cursor: pointer;
 }
-/* 修图弹窗顶部的一句话说明 */
-.edit-tip,
-.modal-tip {
+.edit-swatches .sw-pick.on { outline: 2px solid var(--brand); outline-offset: 1px; }
+.edit-hex { color: var(--muted); min-width: 58px; font-size: 11px; }
+
+.edit-side {
+  flex: none;
+  width: 296px;
+  min-height: 0;
   display: flex;
-  gap: 8px;
-  padding: 9px 12px;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+  padding-left: 2px;
+}
+.edit-side .edit-tip,
+.modal-tip {
+  display: block;
+  padding: 10px 12px;
   border-radius: var(--radius-sm);
   border-left: 3px solid var(--accent);
   background: var(--accent-soft);
   color: var(--accent-hover);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.7;
 }
-.edit-foot {
-  display: flex;
-  align-items: flex-end;
-  gap: 8px;
+.edit-side-warn { margin-top: 6px; font-weight: 600; }
+.edit-prompt-field { display: flex; flex-direction: column; gap: 6px; flex: 1; min-height: 120px; }
+.edit-side-label { font-size: 12px; font-weight: 600; color: var(--text); }
+.edit-side-label .hint { font-weight: 400; color: var(--muted); }
+.edit-prompt.textarea { flex: 1; min-height: 130px; resize: none; font-size: 13px; line-height: 1.6; }
+.edit-side-btns { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.edit-side-btns .btn { width: 100%; justify-content: center; }
+.edit-side-foot { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; color: var(--muted); flex: none; padding-top: 4px; border-top: 1px solid var(--line); }
+
+@media (max-width: 960px) {
+  .modal.edit-modal.wide { height: auto; max-height: 94vh; overflow: auto; }
+  .modal.edit-modal.wide > .body { overflow: auto; }
+  .edit-layout { flex-direction: column; height: auto; }
+  .edit-canvas img { max-width: 100%; max-height: 60vh; }
+  .edit-side { width: 100%; overflow: visible; }
 }
-.edit-foot .textarea { flex: 1; min-width: 0; }
 
 /* ---- 角色表弹窗：基础外貌（红）与变种（琥珀）分块 ---- */
 .cast-list { display: flex; flex-direction: column; gap: 14px; }

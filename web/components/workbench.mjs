@@ -108,16 +108,21 @@ export function HistoryPanel({ versions, current, onPick, onApply, onDelete }) {
     ${list.map((v) => {
       const on = v.id === activeId;
       const canApply = Boolean(v.hasLayout);
+      const kindLabel = v.kind === 'upload' ? '上传版' : v.kind === 'edit' ? (v.manual ? '涂鸦版' : '修图版') : '渲染版';
+      const badge = v.kind === 'upload' ? '上传' : v.kind === 'edit' ? (v.manual ? '涂鸦' : '编辑') : '';
+      const detail = v.kind === 'edit'
+        ? `${v.manual ? '手动涂鸦直出' : '模型修图'}${v.base ? ` · 基于 ${v.base}` : ''}${v.editPrompt ? ` · ${v.editPrompt}` : ''}`
+        : v.kind === 'upload'
+          ? '手动上传的图片'
+          : '生成版';
       return html`<div
         class=${cls('version', on && 'on')}
         key=${v.id}
-        title=${on ? `当前采用 ${v.id}` : `点一下用这版（${v.id}${v.kind === 'edit' ? '，修图版' : ''}）`}
+        title=${on ? `当前采用 ${v.id}` : `点一下用这版（${v.id}，${kindLabel}）`}
         onClick=${() => onPick(v.id)}
       >
-        ${v.kind === 'edit'
-          ? html`<span class="kind-badge" title=${`基于 ${v.base || '?'}：${v.editPrompt || ''}`}>编辑</span>`
-          : null}
-        <img src=${v.image} alt="" loading="lazy" title=${v.kind === 'edit' ? `修图版：${v.editPrompt || ''}` : '渲染版'} onClick=${() => onPick(v.id)} />
+        ${badge ? html`<span class="kind-badge" title=${detail}>${badge}</span>` : null}
+        <img src=${v.image} alt="" loading="lazy" title=${`${kindLabel}：${detail}`} onClick=${() => onPick(v.id)} />
         <div class="vmeta">
           <b>${v.id}</b>${formatTime(v.at).slice(5)}
         </div>

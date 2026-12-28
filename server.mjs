@@ -26,6 +26,7 @@ import {
   createPage,
   removePage,
   saveImage,
+  addVersion,
   getVersions,
   currentOf,
   setCurrentVersion,
@@ -249,6 +250,57 @@ function decodeDataUrl(raw) {
   if (!buffer.length) return null;
   const kind = hit[1].toLowerCase();
   return { buffer, ext: kind === 'jpeg' || kind === 'jpg' ? 'jpg' : kind };
+}
+
+/** 从 PNG / JPEG / WebP 二进制头部读真实像素尺寸（服务端校验不轻信前端）；解析失败返回 null */
+function imageDimensions(buffer, ext) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 24) return null;
+  const tag = String(ext || '').toLowerCase();
+  if (tag === 'png') {
+    if (buffer[0] !== 0x89 || buffer.toString('ascii', 1, 4) !== 'PNG') return null;
+    return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+  }
+  if (tag === 'jpg') {
+    if (buffer[0] !== 0xff || buffer[1] !== 0xd8) return null;
+    let offset = 2;
+    while (offset + 9 < buffer.length) {
+      if (buffer[offset] !== 0xff) {
+        offset += 1;
+        continue;
+      }
+      while (offset < buffer.length && buffer[offset] === 0xff) offset += 1;
+      const marker = buffer[offset];
+      if (marker === undefined) break;
+      offset += 1;
+      // SOI / EOI / RSTn 无长度字段
+      if (marker === 0xd8 || marker === 0xd9 || (marker >= 0xd0 && marker <= 0xd7)) continue;
+      if (offset + 2 > buffer.length) break;
+      const segLen = buffer.readUInt16BE(offset);
+      if (segLen < 2) break;
+      const isSof =
+        (marker >= 0xc0 && marker <= 0xc3) ||
+        (marker >= 0xc5 && marker <= 0xc7) ||
+        (marker >= 0xc9 && marker <= 0xcb) ||
+        (marker >= 0xcd && marker <= 0xcf);
+      if (isSof) {
+        if (offset + 7 > buffer.length) break;
+        return { height: buffer.readUInt16BE(offset + 3), width: buffer.readUInt16BE(offset + 5) };
+      }
+      offset += segLen;
+    }
+    return null;
+  }
+  if (tag === 'webp') {
+    if (buffer.length < 30 || buffer.toString('ascii', 0, 4) !== 'RIFF' || buffer.toString('ascii', 8, 12) !== 'WEBP') return null;
+    const fourcc = buffer.toString('ascii', 12, 16);
+    if (fourcc === 'VP8X') return { width: 1 + buffer.readUIntLE(24, 3), height: 1 + buffer.readUIntLE(27, 3) };
+    if (fourcc === 'VP8L') {
+      const bits = buffer.readUInt32LE(21);
+      return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+    }
+    if (fourcc === 'VP8 ') return { width: buffer.readUInt16LE(26) & 0x3fff, height: buffer.readUInt16LE(28) & 0x3fff };
+  }
+  return null;
 }
 
 async function sendFile(res, file, type) {
@@ -685,12 +737,77 @@ async function route(req, res, url) {
       }
     }
 
-    const pageMatch = rest.match(/^pages\/([^/]+)(?:\/(compile|render|edit))?$/);
+    const pageMatch = rest.match(/^pages\/([^/]+)(?:\/(compile|render|edit|upload|apply-doodle))?$/);
     if (pageMatch) {
       const pageId = safe(pageMatch[1]);
       const action = pageMatch[2];
       const page = await getPage(ARCHIVE, slug, pageId);
       if (!page) return fail(res, 404, '页面不存在');
+
+      if (action === 'upload' && method === 'POST') {
+        // 手动上传页面图片：校验真实二进制尺寸须与页面画布完全一致，存成新版本并采用
+        const payload = await body(req, 32 * 1024 * 1024);
+        const upload = decodeDataUrl(payload.data || payload.image);
+        if (!upload) return fail(res, 400, '图片格式不对：支持 PNG / JPEG / WebP（data URL）');
+        if (tasks.activeFor(slug, page.id)) return fail(res, 409, '这一页有生成或修图任务正在跑，等结束后再上传');
+        const dims = imageDimensions(upload.buffer, upload.ext);
+        if (!dims || dims.width <= 0 || dims.height <= 0 || dims.width * dims.height > 128000000) {
+          return fail(res, 400, '读不出图片尺寸或尺寸异常，文件可能损坏');
+        }
+        const [expectedW, expectedH] = page.size;
+        if (dims.width !== expectedW || dims.height !== expectedH) {
+          return fail(
+            res,
+            400,
+            `图片尺寸为 ${dims.width}×${dims.height}，与本页画布 ${expectedW}×${expectedH} 不一致（要求宽高完全相等）`
+          );
+        }
+        const stored = await saveImage(ARCHIVE, slug, upload.buffer, upload.ext);
+        const version = await addVersion(ARCHIVE, slug, {
+          page: page.id,
+          pageIndex: page.index,
+          image: stored.url,
+          file: stored.file,
+          hash: stored.hash,
+          kind: 'upload',
+          width: dims.width,
+          height: dims.height,
+          note: String(payload.name || '').slice(0, 120),
+          items: JSON.parse(JSON.stringify(page.items || [])),
+        });
+        await rememberVersions(slug);
+        const state = await pageState(slug, page.id);
+        return json(res, 201, { ...state, ok: true, versionId: version.id });
+      }
+
+      if (action === 'apply-doodle' && method === 'POST') {
+        // 不调修图模型：把前端合成好的涂鸦图直接存成新版本并设为当前采用
+        const payload = await body(req, 32 * 1024 * 1024);
+        const overlay = decodeDataUrl(payload.overlay);
+        if (!overlay || overlay.ext !== 'png') return fail(res, 400, '涂鸦合成图格式不对：要 data:image/png;base64,…');
+        if (tasks.activeFor(slug, page.id)) return fail(res, 409, '这一页有生成或修图任务正在跑，等结束后再保存涂鸦');
+        const store = await getVersions(ARCHIVE, slug);
+        const base = sourceVersion(store, page.id);
+        const stored = await saveImage(ARCHIVE, slug, overlay.buffer, 'png');
+        if (!(await getPage(ARCHIVE, slug, page.id))) {
+          await pruneUnusedAssets(ARCHIVE, slug).catch(() => {});
+          return fail(res, 409, '这一页已被删除，涂鸦没有保存');
+        }
+        const version = await addVersion(ARCHIVE, slug, {
+          page: page.id,
+          pageIndex: page.index,
+          image: stored.url,
+          file: stored.file,
+          hash: stored.hash,
+          kind: 'edit',
+          manual: true,
+          ...(base ? { base: base.id } : {}),
+          items: JSON.parse(JSON.stringify(page.items || [])),
+        });
+        await rememberVersions(slug);
+        const state = await pageState(slug, page.id);
+        return json(res, 201, { ...state, ok: true, versionId: version.id });
+      }
 
       if (action === 'compile' && method === 'POST') {
         const compiled = compilePage(page, await getProject(ARCHIVE, slug));

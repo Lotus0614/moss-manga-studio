@@ -151,6 +151,7 @@
 - `nextId`：版本号单调递增，删除版本后不复用；`id` 形如 `v001`。
 - `currentByPage`：记录每页当前采用的版本 `id`；切当前版本影响预览图与修图基准版，不修改图片文件。
 - `hasLayout: true`：`versions/<id>.json` 中存有当次 `items` 快照，可以执行 `version apply`。
+- 版本 `kind` 取值：`render`（文生图渲染）、`edit`（修图版，带 `base` 与 `editPrompt`；网页「直接应用涂鸦」不调模型，额外标 `manual: true`）、`upload`（画布上方手动上传的图片版本，网页与服务端双重校验像素尺寸须与 `page.size` 完全相等）。三者落盘时都会把新 id 写入 `currentByPage` 立即设为当前采用图。
   - `versions/<id>.json` 结构：`{ id, page, promptJson?, editPrompt?, prompt?, items, snapref?, createdAt? }`（渲染存 `promptJson` + `items`；修图存 `editPrompt`、包装后 `prompt` + `items`）。
   - `version apply` 只把快照 `items` 写回当前页面，并把 `currentByPage` 切到该版；`style`、`size`、`scene`、`cast`、`fidelity` 等保持页面当前值。没有快照的旧版本报错。
 - `version delete`：删除版本记录和对应 `versions/<id>.json`；删除的是当前采用版时自动回退到该页最新剩余版本（没有剩余版本则该页无采用图）；清理不再被引用的图片。

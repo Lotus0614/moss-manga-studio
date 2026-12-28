@@ -90,9 +90,11 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
   // 导出形式：长图 PNG / 每页一张 PDF / 每页一张 PNG 的 ZIP；PDF 才有密码，密码只在内存里
   const [exportKind, setExportKind] = useState('pdf');
   const [exportPassword, setExportPassword] = useState('');
-  // 修图：点按钮开弹窗，弹窗里画框/涂鸦 + 写指令
+  // 修图：点按钮开弹窗，弹窗里画框/涂鸦 + 写指令（也可不走模型直接应用涂鸦）
   const [editOpen, setEditOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
 
+  const uploadInputRef = useRef(null);
   const stageRef = useRef(null);
   const pageRef = useRef(null);
   const saveTimer = useRef(null);
@@ -478,6 +480,72 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
     }
   }
 
+  /** 不走修图模型：把弹窗里合成好的涂鸦图直接存成新版本并设为当前采用 */
+  async function applyDoodle({ overlay }) {
+    if (!page || !overlay) return;
+    try {
+      const data = await apiPost(`/api/projects/${projectId}/pages/${page.id}/apply-doodle`, { overlay });
+      setVersions(data.versions || []);
+      setCurrent(data.current || '');
+      setEditBase(data.editBase || null);
+      refreshPages();
+      setEditOpen(false);
+      toast(`已直接应用涂鸦版（${data.versionId || ''}），历史里可切回`);
+    } catch (err) {
+      toast(err.message, 'bad');
+    }
+  }
+
+  /** 画布上方「上传」：先在前端读尺寸校验（须与本页画布完全一致），再交服务端复核落盘为新版本 */
+  async function uploadPageImage(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || !page || uploading || generating) return;
+    if (!/^image\/(png|jpeg|webp)$/i.test(file.type || '')) {
+      toast('上传只支持 PNG / JPEG / WebP 图片', 'bad');
+      return;
+    }
+    const [expectedW, expectedH] = page.size;
+    const dataUrl = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(file);
+    });
+    if (!dataUrl) {
+      toast('读不到图片文件内容', 'bad');
+      return;
+    }
+    const dims = await new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+      img.onerror = () => resolve(null);
+      img.src = dataUrl;
+    });
+    if (!dims || !dims.w || !dims.h) {
+      toast('图片无法解析，请换一张有效图片', 'bad');
+      return;
+    }
+    if (dims.w !== expectedW || dims.h !== expectedH) {
+      toast(`图片尺寸为 ${dims.w}×${dims.h}，与本页画布 ${expectedW}×${expectedH} 不一致，请上传相同尺寸的图片`, 'bad');
+      return;
+    }
+    setUploading(true);
+    try {
+      const data = await apiPost(`/api/projects/${projectId}/pages/${page.id}/upload`, { data: dataUrl, name: file.name });
+      setVersions(data.versions || []);
+      setCurrent(data.current || '');
+      setEditBase(data.editBase || null);
+      refreshPages();
+      toast(`已上传 ${dims.w}×${dims.h} 图片并设为当前采用（${data.versionId || '新版本'}）`);
+    } catch (err) {
+      toast(err.message, 'bad');
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function addPage() {
     try {
       const doc = await apiPost(`/api/projects/${projectId}/pages`, {});
@@ -790,17 +858,31 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
         <div class="head-group actions">
           <${IconButton} icon="undo" label="撤销" title="撤销 (Ctrl+Z)" variant="ghost" onClick=${undo} />
           <${Button} variant="ghost" icon="download" onClick=${openExport}>导出</${Button}>
-          ${canEdit
-            ? html`<${Button}
-                class="edit-cta"
-                icon="wand"
-                disabled=${generating || !editBase}
-                title=${editBase ? `修 v${String(editBase.id).replace(/^v/, '')} 这一版（弹出涂鸦框选）` : '这一页还没有渲染图'}
-                onClick=${openEdit}
-              >
-                ${editing ? '修图中…' : '修图'}
-              </${Button}>`
-            : null}
+          <input
+            ref=${uploadInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            style="display:none"
+            onChange=${uploadPageImage}
+          />
+          <${Button}
+            variant="ghost"
+            icon="upload"
+            disabled=${generating || uploading}
+            title=${`上传一张与页面画布相同尺寸（${page.size[0]}×${page.size[1]}）的图片作为本页当前采用图`}
+            onClick=${() => uploadInputRef.current?.click()}
+          >${uploading ? '上传中…' : '上传'}</${Button}>
+          <${Button}
+            class="edit-cta"
+            icon="wand"
+            disabled=${generating || !editBase}
+            title=${editBase
+              ? `修 ${editBase.id} 这一版（可框选交模型，或直接应用涂鸦）${canEdit ? '' : '；当前未配置修图模型，仅可用涂鸦直出'}`
+              : '这一页还没有图'}
+            onClick=${openEdit}
+          >
+            ${editing ? '修图中…' : '修图'}
+          </${Button}>
           <${Button}
             variant="primary"
             icon="sparkles"
@@ -1024,8 +1106,10 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
     <${EditModal}
       open=${editOpen}
       base=${editBase}
+      canEdit=${canEdit}
       onClose=${() => setEditOpen(false)}
       onStart=${startEdit}
+      onApplyDoodle=${applyDoodle}
     />
   </div>`;
 
