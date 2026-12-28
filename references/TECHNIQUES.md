@@ -36,12 +36,12 @@
 
 ## 3. 阅读顺序与排版方向
 
-- 阅读顺序由项目设定，常见两种：
-  - **日本漫画风格**：右 → 左、竖排（`reading: "rtl"`、`vertical: true`）
-  - **普通漫画分格**：左 → 右、横排（`reading: "ltr"`、`vertical: false`）
-- 由用户在开工时选定（见 `AGENTS.md` 第 0 步），页面字段与项目默认值按所选方向填写。
-- 编写 `scene` 的 `layout` 和给 `PANEL` 编号时，按所选阅读方向安排先后。
-- 左右并排的两格，建议在 `desc` 里写明「哪格在右、哪格在左」以及对应内容，可降低模型把两格先后画反的概率。
+- 阅读顺序由开工时用户选定（见 `AGENTS.md` 第 0 步），常见两种：
+  - **日本漫画风格**：右 → 左阅读、竖排文字（页面 `vertical: true`）
+  - **普通漫画分格**：左 → 右阅读、横排文字（页面 `vertical: false`）
+- 项目和页面都没有单独的 `reading` 方向字段：阅读方向靠 `vertical` 和提示词表达。新建页继承项目 `defaults.vertical`，写页时核对 `page.vertical` 与所选方向一致。
+- 编写 `scene` 的 `layout` 和给 `PANEL` 编号时按所选阅读方向安排先后（日漫同一横排右格编号在前、左格在后，并可在 `<|layout|>` 写明 `right-to-left reading order`）。
+- 左右并排的两格，在 `desc` 里写明「哪格在右、哪格在左」以及对应内容，可降低模型把两格先后画反的概率。
 
 ---
 
@@ -257,7 +257,7 @@ the SECOND view is a close-up on her hands holding the object, no face in it.
 
 ### 多格页面的实用经验
 
-- **局部特写用 `native`**：眼睛、嘴唇、手、衣褶等放大格写成 `native`（`label: text` 或 `label: object`），`caption` 以 `Extreme close-up inset showing ONLY the …` 开头，可避免被当成「要画一个人」而多出人物。
+- **局部特写用 `native`**：眼睛、嘴唇、手、衣褶等放大格写成 `native`（`label: "object"`），`caption` 以 `Extreme close-up inset showing ONLY the …` 开头，可避免被当成「要画一个人」而多出人物（`label: "text"` 是文字项，必须另配 `text` 字段，特写框不用它）。
 - **同格双人拆两个 `character` 框**：两个 `bbox` 的 X 之间留约 30–140px 空档，`desc` 写 `standing far apart on opposite ends of the panel`，比挤在一个框里更可控。
 - **并排小格对齐上边界**：左右并列的两格让 `bbox` 的 `y1` 取同一值，可减少其中一格的人物跨进邻格。
 - **小格用半身景别**：小格写 `waist-up medium shot` 或 `thigh-up medium shot` 比 `full body` 更稳定，后者容易被压成四头身。
@@ -292,75 +292,44 @@ the SECOND view is a close-up on her hands holding the object, no face in it.
 - 每个 item 的 `note` 使用中文，一句话说明「这一格在做什么」：谁在做什么、这格的作用、关键道具。
 - `note` 不进入提示词，只给人看；网页画布上优先显示它，方便用户理解。
 - 用户提修改意见时，可以先更新 `note` 让意图清楚，再调整 `desc` 里的具体画面。
-- 只有需要完全接管某一格提示词时才填写 `caption`（填写后其他字段全部让位，边框和画风也需要自行写清，见 `FORMAT.md`）。
+- 只有需要完全接管某一格提示词时才填写 `caption`：填写后该 item 自动拼出的 `caption`（形状、边框、机位、气泡形态等）被整段替换，需要的话自己写进 `caption`（`bubble` 的 `text` 字段仍单独传入，整页画风短语仍在 `summary` 里，除非另改 `summaryCaption`；见 `FORMAT.md`）。
 
 ---
 
 ## 10. 人物一致性
 
-通常只需要给主要角色建角色表（`manga character add`）；路人和背景人物可以直接写在各自格子的 `desc` 里。
+角色与变种的创建、参考图生成、删除等具体命令都查 `CLI.md` §4；字段结构查 `FORMAT.md` §3.1。这里只说明**什么情况建什么、怎么写设定**。
 
-### 没写死的属性容易漂移
+### 什么时候建角色表、什么时候建变种
 
-未被固定的属性容易每次重新生成：没写瞳色时颜色可能变化，只写 `long` 可能忽长忽短，衣服没写清版型会每次不同。遇到「同一个人画得不一样」，先逐项检查哪些可变量没有写清，再补充描述。
+- **建角色表**：跨页出现的主要角色、需要固定脸和发型的配角。提示词里的名字用 `CHARACTER ONE - 英文名`（N 在同项目内唯一固定），`id` 用 ASCII。
+- **不进角色表**：路人、背景人群、只出现一次的人物，直接在该格描述里写外貌或用 `native`（`label: "character"`），避免把一次性角色塞进全局角色表。
+- **加变种，不新建角色**：同一个人的换装、裸体/内衣、特殊服装、成长或年龄差分都做成该角色的**变种**（`id` 用 ASCII，英文短标 `name` 如 `SCHOOL`）。新建角色会让模型当成另一个人，脸和发型随之漂移。
+- **默认变种**：变种列表里第一个就是默认变种；把最常用的服装/状态放在第一个，并在 `character.desc` 里引用与角色表一致的名称（带变种时为 `CHARACTER ONE - MIO (SCHOOL)`）。
 
-### tag 与自然语言
+### 基础 `look` 与变种 `look` 怎么写
 
-模型对 danbooru 类 tag 的响应通常更稳定；**不要求纯 tag**，tag 与简短自然语言结合也可以。把度量类的长句换成常见 tag 通常更可靠：
-
-| 想表达 | 可改写为 |
-| --- | --- |
-| 头发到腰 | `long hair` / `very long hair` |
-| 齐肩短发 | `bob cut` |
-| 眼睛颜色 | `grey eyes` |
-| 磨边裤脚 | `frayed hem` |
-
-### 角色表写法：基础 look + 变种
-
-- **基础 `look`**：只放永久不变的特征——年龄、发型与刘海、瞳色、肤色、体型等。
-- **变种 look**：每套服装或状态做一个变种，只写差分（衣服名称与状态、裸体、制服、睡衣等）。
-- 把衣服放进基础 `look` 会导致每换一次装就要改整个角色或复制新角色，进而造成脸和头发不一致；使用变种可以让基础设定始终唯一。
-
-示例：
+- **基础 `look` 只写永久外貌**：年龄段、发型与刘海、瞳色、肤色、体型基准等。衣服、内衣、裸体放进基础 `look` 会锁死换装，被迫为换衣服复制角色，最后连脸也画不一致。
+- **变种 `look` 只写差分**：衣服版型与状态、裸体等，叠加在基础 `look` 之上；已知的动漫/游戏角色 tag 写进基础 `look`。
+- **用词优先稳定 tag，允许混写自然语言**：把模糊度量换成 tag，例如头发到腰写 `very long hair`、齐肩发写 `bob cut`、灰眼写 `grey eyes`；发型要固定「长度 + 造型 + 刘海/发饰」这串 tag，跨页原样复用（词库见 `references/HAIR.md`）。
+- **语言和备注**：`look` 与 `name` 都用英文，不写汉字名（汉字会被画进画面；台词里喊名字才用中文），中文说明写在 `note` 里。排除某特征时正面写它应该是什么样，少用 `NO xxx`（否定描述容易起反效果）。
 
 ```text
-基础 look：
-Hair: long hair, straight hair, silver hair, blunt bangs, past the waist.
-Eyes: narrow eyes, grey eyes.
-Skin: pale skin, mole under eye.
-Body: slim waist, large breasts, long legs.
-
-变种 look：
-Clothes: grey zip hoodie worn open, white ribbed camisole, denim shorts, barefoot.
+基础 look：1girl, 20 years old, very long silver hair, straight hair, blunt bangs, grey eyes, pale skin, slim build
+校服变种 look：a navy school blazer, white shirt, pleated skirt, loafers
+睡衣变种 look：an oversized beige sleep shirt, barefoot
 ```
 
-### 辨识标记（可选）
+**画出来不像同一个人时先查漂移源**：没写死的属性（瞳色、发长、刘海、服装版型）最容易每次变，先补齐对应 tag 并保持字面一致；`character.desc` 只写位置与姿势，不重复外貌（多人参考串特征除外，见「排查」）。
 
-痣、`ahoge`、固定发饰、眼镜、耳环、疤痕等标记可以帮助模型在不同页面锁定同一个人，但并非必需；需要加强一致性的角色可以按需选 1–2 个。分格 `character.desc` 只写位置与姿势，外貌由角色表带入，不必重复。
+### 人物参考（SnapRef）：什么时候做参考图
 
-### 人物参考（SnapRef）
+参考图适合**跨页复用的主角脸**和**复杂、容易画错的固定服装/配饰**；一次性换装不需要做参考图，靠变种 `look` 文本就够。项目开启人物参考后才生效（开关与生成/上传命令见 `CLI.md` §4）。
 
-项目开启 `useRefs` 后，可以给角色或变种生成参考人设图，渲染时根据页面 `cast`（右栏「本页角色」）自动注入：
-
-- **基础图**：`manga character ref generate --id 角色`，生成放大半身 + 三视图；`look` 只写永久外貌。
-- **变种图**：`manga character ref generate --id 角色 --variant 变种`，角色已有基础图时会参考基础图生成。
-- **按需生成**：跨页复用、复杂服装、容易画错的小配饰适合生成参考图；普通的一次性换装可以只用 `look` 文本即可。
-- **页面选择**：`page.cast` 选择 `ref` + `variant`；变种没有参考图时会回退到角色基础图；同页同一角色出现多个变种时只取第一次出现的变种。
-- **每页微调**：网页右栏「本页角色」里，每张用到的参考图有独立的权重滑块（0–2，存 `cast[].weight`）；底部有页面级 `fidelity` 滑块（0–1，存 `page.fidelity`）。两者都只影响当前页，不填/点重置时跟随参考图默认权重（1）、项目 / 全局设置或工作流默认；切换变种时该角色的页面权重会恢复默认。
-- `manga render --no-ref` 可临时关闭参考图。
-
-细节与参数见 `FORMAT.md`、`CLI.md`。
-
-### 发型
-
-发型是跨页识别同一角色的重要锚点：在 `look` 里固定写准确的 tag（长度 + 造型 + 刘海或发饰），并保持同一串字面。
-
-完整的发型词库、分组与别名对照见 **`references/HAIR.md`**。
-
-### 其他注意事项
-
-- **否定式服装描述容易反效果**：写 `NO white collar` 可能反而画出白领；要排除某样东西，正面写它应该是什么，或把区分特征放进对应 `character` 项。
-- **提示词里的名字写罗马音**：汉字可能被模型当作画面上的文字；台词里称呼角色仍用中文。
+- **准备顺序**：先给角色准备基础参考图（用不含服装的基础外貌），再给高频服装的变种准备参考图或上传现成图；后续变种参考图以基础图为参照，脸更容易统一。
+- **每页怎么配**：在本页 `cast` 里选角色 + 对应变种来提供参考图，同时放相同 `ref` + `variant` 的 `character` 框来摆位置和姿势（两者独立，完整规则见 `FORMAT.md` §3.1）。不写进 `cast` 的角色框只有文字外貌，不带参考图。
+- **回退与多变种取舍**：变种没做参考图时会自动用基础参考图（服装靠文字差分）。同一页同一角色配了多个变种时只取第一个变种的参考图；同页需要同角色穿两套衣服时，靠各自 `character.desc` 写清当前服装差异。
+- **参考图抢戏或画偏时**：换装后仍被参考图里的旧衣服影响、或多人参考特征互串时，可降低该参考图权重或本页保真度（范围与命令见 `CLI.md` §4），也可以对本页关闭参考图对比纯文本效果（渲染参数见 `CLI.md` §6）；多人互串还可按「排查」在角色框 `desc` 里补本镜头可见特征。
 
 ---
 

@@ -54,13 +54,14 @@ AGENTS.md        入口：项目怎么运作、文档分工、画一页的流程
 | 需要什么                                             | 看哪里                     |
 | ---------------------------------------------------- | -------------------------- |
 | **入口**：项目怎么运作、文档分工、画一页的流程       | `AGENTS.md`                |
-| 页面 JSON、字段可用值、坐标、尺寸                     | `references/FORMAT.md`     |
-| 分镜版式、提示词写法、文字、排查                     | `references/TECHNIQUES.md` |
+| 页面 JSON 格式、字段可用值、坐标、尺寸               | `references/FORMAT.md`     |
+| 分镜版式、提示词写法、角色外貌、文字、排查           | `references/TECHNIQUES.md` |
 | 发型 tag 词库（人物一致性的锚点）                    | `references/HAIR.md`       |
 | 成人向页面：构图、体位、**tag 词库**                 | `references/R18-MANGA.md`  |
-| 命令参数                                             | `references/CLI.md`        |
+| CLI 命令调用规范、参数与补丁规则                     | `references/CLI.md`        |
 | ComfyUI 工作流与占位符                               | `references/WORKFLOW.md`   |
-| 目录结构、模块职责、数据流、改动入口                 | `references/DEV.md`        |
+| 存储层底层格式（`project.json`、版本、编译产物）     | `references/ARCHIVE.md`    |
+| 目录结构、模块职责、数据流、方言与代码扩展规范       | `references/DEV.md`        |
 | 安装                                                 | `INSTALL.md`               |
 | MOSS 官方 Layout JSON 规范（一般情况不用读这个文档） | `references/MOSSS_LAYOUT.md` |
 
@@ -70,8 +71,7 @@ AGENTS.md        入口：项目怎么运作、文档分工、画一页的流程
 node manga.mjs doctor                 # 检查配置与 ComfyUI 连通性
 node manga.mjs project new --name "雨夜"
 node manga.mjs page new --title "第 1 页"
-node manga.mjs render --page 1        # 出图（自动编译校验）
-node manga.mjs compile --page 1       # 可选：只看编译结果
+node manga.mjs render --page 1        # 出图（自动编译校验，有 error 自动拦下）
 node manga.mjs edit --page 1 --prompt "把左上角气泡的尾巴删掉"   # 修图（要先配编辑工作流）
 node manga.mjs serve                  # 网页预览
 node manga.mjs stop

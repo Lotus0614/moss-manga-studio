@@ -1,6 +1,6 @@
 # 开发指南
 
-给要改代码、加功能的 Agent 看。画漫画的流程和文档分工看 `AGENTS.md`；页面字段与写法看 `FORMAT.md` / `TECHNIQUES.md`。这份文档只讲项目怎么组织、数据怎么流动、改动落在哪个文件。
+给要改代码、加功能的 Agent 看。画漫画的流程看 `AGENTS.md`，页面创作格式看 `FORMAT.md` / `TECHNIQUES.md`，落盘存储格式（`project.json` 全字段、参考图元数据、级联清理、`versions.json`、编译产物）看 `ARCHIVE.md`。这份文档只讲项目怎么组织、数据怎么流动、改动落在哪个文件，以及 `config/manga.mjs` 方言怎么扩展。
 
 ## 0. 项目速览
 
@@ -113,7 +113,7 @@ web/
   styles/storyboard.css   全站样式与主题变量
   vendor/                 preact / preact-hooks / htm / jspdf 本地副本
 
-references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR / R18-MANGA / CLI / WORKFLOW / INSTALL-BUILTIN / MOSSS_LAYOUT / DEV）
+references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR / R18-MANGA / CLI / WORKFLOW / ARCHIVE / INSTALL-BUILTIN / MOSSS_LAYOUT / DEV）
 ```
 
 ## 2. 核心链路
@@ -189,11 +189,11 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 | 画风、机位、形状、边框、气泡措辞 | `config/manga.mjs` 的 `STYLES` / `CAMERAS` / `SHAPES` / `FRAMES` / `BUBBLES` | 改 `phrase` 或 `meta`；加选项就加一项 `{ value, label, phrase }` |
 | 提示词骨架、角色表格式 | `config/manga.mjs` 的 `SNIPPETS` / `buildSummary` | 句子模板保留 `{n}` / `{panels}` 占位符 |
 | item 的编译规则 | `config/manga.mjs` 的 `TYPES[].compile` | 返回 `{ label, caption, text?, tags?, palette? }`；bbox 由 `core/compile.mjs` 补 |
-| 页面 / item 字段与默认值 | `config/manga.mjs` 的 `PAGE` / `TYPES[].fields` | 字段类型见 `FORMAT.md` 第 13 节；`tools/check.mjs` 会校验配置 |
-| 编译流水线与输出结构 | `core/compile.mjs` | 遍历 item、覆盖 `caption` / `label`、组装 summary |
+| 页面 / item 字段与默认值 | `config/manga.mjs` 的 `PAGE` / `TYPES[].fields` | 字段类型与声明格式见本文 §4.9；`tools/check.mjs` 会校验配置 |
+| 编译流水线与输出结构 | `core/compile.mjs` | 遍历 item、覆盖 `caption` / `label`、组装 summary；产物结构见 `ARCHIVE.md` §5 |
 | 校验规则 | `core/validate.mjs` | `level: 'error'` 阻止渲染，`'warn'` 只提示 |
-| 页面 schema、归一化、旧数据迁移、坐标换算 | `core/manga-doc.mjs` | 新增持久化页面字段要在这里保留；改 schema 时同步 `FORMAT.md` |
-| 角色表、变种、本页 cast 的清洗与合并 | `core/characters.mjs` | 基础 `look` + 变种 `look` 在这里合并；`project.json` 角色字段见 `FORMAT.md` |
+| 页面 schema、归一化、旧数据迁移、坐标换算 | `core/manga-doc.mjs` | 新增持久化页面字段要在这里保留；改字段同步 `FORMAT.md`，改存储归一化同步 `ARCHIVE.md` |
+| 角色表、变种、本页 cast 的清洗与合并 | `core/characters.mjs` | 基础 `look` + 变种 `look` 在这里合并；存储字段见 `ARCHIVE.md`，角色写法见 `TECHNIQUES.md` §10 |
 | SnapRef 选图、权重、fidelity、自动占位符 | `core/references.mjs` | 纯函数，渲染 / CLI / 测试共用；渲染调用点在 `scripts/lib/render.mjs` |
 | 参考人设图版式与提示词 | `config/manga.mjs` 的 `REFERENCE_SHEET` | 生成流程在 `core/refsheet.mjs` + `scripts/lib/refsheet.mjs` |
 | 参考图生成 / 上传 / 清除 | `scripts/lib/refsheet.mjs`、`scripts/manga.mjs` 的 `cmdCharacter`、`server.mjs` 的 `refs/*` | 网页入口在 `web/components/characters-modal.mjs` |
@@ -262,7 +262,7 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 ### 4.7 改存档或版本逻辑
 
 - 存档格式的事实来源是 `scripts/lib/archive.mjs`（文件布局、目录命名）与 `core/manga-doc.mjs`（页面对象形状）。
-- 旧数据必须能在 `normalizePage()` / `normalizeItem()` 里读进来；破坏性格式变更时提升 `SCHEMA_VERSION` 并写迁移分支，同时更新 `references/FORMAT.md` 与 `core/self-test.mjs`。
+- 旧数据必须能在 `normalizePage()` / `normalizeItem()` 里读进来；破坏性格式变更时提升 `SCHEMA_VERSION` 并写迁移分支，同时更新 `references/FORMAT.md`（创作字段）或 `references/ARCHIVE.md`（存储结构）与 `core/self-test.mjs`。
 - 版本记录里的字段由 `scripts/lib/render.mjs` / `edit.mjs` 组装，`archive.mjs` 的 `addVersion()` 落盘；改字段时同步 `web/components/workbench.mjs`（历史展示）与 `server.mjs` 的 `pageState()` 返回。
 - 删除资产一律经 `pruneUnusedAssets()` 判定引用：不要直接 `rm` 单张图片，共享图片可能还被其它页面版本或参考图引用。
 
@@ -272,9 +272,77 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 - 改完运行 `node tools/check.mjs` 和 `npm test`；`core/self-test.mjs`、`scripts/dev/test-edit.mjs` 对部分措辞有字面断言。
 - 改提示词行为后，`references/TECHNIQUES.md` / `R18-MANGA.md` / `WORKFLOW.md` 里对应说明按需同步。
 
+### 4.9 方言声明格式与编译钩子（`config/manga.mjs`）
+
+方言集中在 `config/manga.mjs`：词表、页面/item 字段声明、item 类型与 `compile()`、`SNIPPETS`、`buildSummary`、参考图模板与修图句式。`core/`、CLI 和网页直接 import 它；编译、校验、右栏表单、画布标签都从这里取配置。
+
+#### 词表（`STYLES` / `SHAPES` / `FRAMES` / `CAMERAS` / `BUBBLES`）
+
+普通词表项结构：
+
+```js
+{ value: 'eye', label: '平视', phrase: 'eye-level shot' }
+```
+
+- `value`：存进 `page.json` 的值；`label`：右栏下拉/画布标签显示的字；`phrase`：拼进提示词的英文。
+- 扩展键：`STYLES` 另有 `meta`（进 `summary.meta`）和长 `phrase`（画风总起句，只进 summary 开头一次，item caption 不会自动追加画风）；`SHAPES` 的 `bleed: true` 表示出血格：`panel.compile` 因此跳过拼边框，`validate` 允许它超出画布。
+
+#### 字段声明（`PAGE` 与 `TYPES[].fields` 同构）
+
+```js
+{ key: 'camera', type: 'enum', label: '机位', options: CAMERAS, default: 'medium', canvas: true }
+```
+
+| 键 | 作用 |
+| --- | --- |
+| `key` / `type` | 存进 JSON 的键名；类型 `text` / `longtext` / `number` / `enum` / `bool` / `tags` / `palette` |
+| `label` | 右栏表单与画布显示名 |
+| `options` | `enum` 的选项数组，或函数 `(ctx) => 选项数组`；`ctx` 由调用方（网页/画布）传入，含 `{ item, page, characters }` 等，角色 `ref` 与 `variant` 下拉靠它动态拼选项 |
+| `default` | 新建 item 初值；`enum` 的 `default` 必须在 `options` 里 |
+| `required` | 右栏表单标星；是否阻断编译由 `compile()` 与 `core/validate.mjs` 决定 |
+| `hint` / `tooltip` / `placeholder` | 辅助文案；`hint` / `tooltip` 可以是字符串或 `(ctx) => 字符串`（空串不显示），`hint` 显示在字段下方、`tooltip` 显示在悬停问号里 |
+| `canvas` | 为 `true` 时该字段值出现在画布左上角标签 |
+| `advanced` | 为 `true` 时默认收进右栏「高级选项」折叠块（有值时自动展开并显示「已填 n」）；`summaryMeta` / `summaryCaption` / `caption` / `tags` / `palette` 默认走这里 |
+
+注意：`normalizePage` / `normalizeItem`（`core/manga-doc.mjs`）对注册字段有保留规则——`panel` 与 `bubble` 是显式列字段，`native` 只保留 `label/text` + 公共字段，其它注册类型（如 `character`）按 `fieldsOf(type)` 保留。加字段时按 §4.2–4.3 同步改归一化。
+
+#### item 类型声明（`TYPES[]`）
+
+```js
+{
+  key: 'panel',
+  label: '面板',
+  role: 'panel',            // 可选：计入 summary 的分格数与 canvas 档位（PANEL_KEYS 来自 role === 'panel'）
+  fields: [ /* … */ ],      // 表单与归一化保留字段；note/caption/tags/palette 从 BASE_FIELDS 展开
+  compile({ item, page, resolveCharacter }) {
+    return { label: 'object', caption: '…', text: undefined, tags: undefined, palette: undefined };
+  },
+}
+```
+
+- `compile` 返回 `{ label, caption, text?, tags?, palette? }` 或 `null`（例如 `character` 缺 `ref` 或 `desc` 时返回 `null`，该项被编译跳过）。
+- `bbox` 不在 `compile` 里处理：由 `core/compile.mjs` 统一用 `toMoss(item.bbox, size)` 转换；`item.label` / `item.caption` 非空时覆盖编译结果的同名字段；`tags` / `palette` 由 `compilePage` 从原 item 非空数组透传。
+- `resolveCharacter(ref, variant)`：返回合并好基础 + 变种的影子角色 `{ name, look, … }`（变种名拼成 `${name} (${variant.name})`、`look` 拼成 `基础, 差分`）；找不到角色返回 `null`，找不到变种返回基础角色并挂 `missingVariant`（`compilePage` 会补 `character.variant` warning）。
+- 辅助函数：`textLayoutOf(page, item)` 决定横竖排措辞，`panelsOf(page)` 按 `role: 'panel'` 的 key 数格。**编号、方位、九宫格一概不自动计算**，全由作者写在 `desc` 里。
+
+#### `SNIPPETS` 与 `buildSummary`
+
+- `SNIPPETS` 目前是 `{ panelCount: 'The page is divided into {n} {panels}.' }`；`{xxx}` 占位符由内部 `fill` 替换，改句子时保留用到的占位符。
+- `buildSummary({ page, items, resolveCharacter })` 返回 `{ meta, canvas, caption }`：
+  - `caption` 自动拼装（`parts.filter(Boolean).join('\n\n')`）：画风 `phrase` → `panels` 非空时的 `panelCount`（`{n}` 面板数、`{panels}` 取 `'panel'` / `'panels'`）→ 非空 `page.scene` → 角色表块。
+  - 角色表块格式：`<|character_list|>\nCHARACTERS IN THIS PAGE (each one appears only inside its own box):\n- <name>: <look>\n…\n<|/character_list|>`。来源 = `page.cast` 条目 + `castAt !== 'item'` 且有 `ref` 的 `character` 框，按 `ref|variant` 去重；`look` 为空时只输出 `- <name>`。`page.note` 不进这里。
+  - 页面 `summaryCaption` 非空时**整段覆盖 `caption`**（含角色表块）；`summaryMeta` 非空数组时覆盖 `style.meta`。
+  - `canvas`：编译后 `panels`（`role: 'panel'` 页面项）数 > 1 或传入的编译结果 `items` 中 `label === 'text'` 的项数 > 1 时为 `'multi_panel'`，否则 `'single'`。注意判断 `texts` 用的是传入的编译后 `items`（`bubble` 未写 `text` 时 `compiled.text` 为空，不产出 `text` 字段但 `label` 仍是 `'text'`）。
+
+#### 画布标签规则
+
+左上角标签 = 类型名（`panel` 按序号显示为「面板N」）+ 各 `canvas: true` 非空字段的值（枚举取 `label`），字段间用 ` / `、类型与字段间用 ` · ` 连接（例：`面板3 · 中景 / 矩形`）。
+
+---
+
 ## 5. 数据模型速查
 
-完整字段与可用值见 `references/FORMAT.md`；这里是代码里会用到的形状。
+完整落盘字段与存储结构（含 `ref` 元数据、`versions.json` 与编译产物）见 `references/ARCHIVE.md`，页面创作字段与可用值见 `references/FORMAT.md`；这里是代码里会用到的对象形状速查。
 
 | 对象 | 位置 | 关键字段 |
 | --- | --- | --- |
@@ -313,6 +381,6 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 - **方言集中在 `config/manga.mjs`**：词表、字段、类型、提示词句式、summary 拼装都改这里；`core/` 与 `web/` 只按字段声明和类型注册表工作。
 - **`core/` 保持纯函数**：不读写文件、不连网络；所有 IO 在 `scripts/lib/`。这样核心逻辑可以同时在 CLI、服务器和浏览器里运行。
 - **新增持久化字段必须经过归一化**：`normalizePage()` / `normalizeItem()` 决定哪些字段能被保存和保留；页面渲染、版本都依赖它。
-- **文档同步**：改存档格式或字段同步 `references/FORMAT.md`；改 CLI 参数同步 `references/CLI.md` 与 `AGENTS.md`；改工作流占位符约定同步 `references/WORKFLOW.md`。`references/` 下的文档按 `AGENTS.md` 第 2 节的规则维护。
+- **文档同步**：改页面创作字段同步 `references/FORMAT.md`，改落盘存储结构（`project.json`、角色 `ref`、版本与编译产物）同步 `references/ARCHIVE.md`；改角色/气泡/修图写法同步 `references/TECHNIQUES.md`；改 CLI 参数同步 `references/CLI.md` 与 `AGENTS.md`；改工作流占位符约定同步 `references/WORKFLOW.md`。`references/` 下的文档按 `AGENTS.md` 第 2 节的规则维护。
 - **验证**：提交前运行 `node tools/check.mjs` 与 `npm test`；涉及 ComfyUI 或配置的改动再跑一次 `node manga.mjs doctor`。改后端代码 / `config/manga.mjs` / `server.mjs` 后重启预览服务，再在网页里验证。
 - **发版**：改 `package.json` 的 `version`；`doctor` 的更新检查只比较这个版本号（流程见 `AGENTS.md` 第 8 节）。

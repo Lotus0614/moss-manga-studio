@@ -691,7 +691,7 @@ async function cmdCharacter() {
       { ok: true, characters: project.characters },
       rows.length
         ? table(rows, ['id', '名字', '备注', '外貌（英文）', '参考图'])
-        : '这个项目还没有角色，用 `manga character add --id reina --name Reina --look "..."` 加一个',
+        : '这个项目还没有角色，用 `manga character add --id reina --name "CHARACTER ONE - REINA" --look "..."` 加一个',
     );
   }
 
@@ -811,8 +811,11 @@ async function cmdCharacter() {
       // 没给 --name / --note 就沿用这个变种原来的，别因为改个外貌把名字和备注打没
       const name = String(flags.name || previous?.name || variantId).trim();
       const note = String(flags.note !== undefined ? flags.note : previous?.note || '').trim();
-      const list = variantsOf(char).filter((variant) => variant.id !== variantId);
-      list.push({ id: variantId, name, look, ...(note ? { note } : {}), ...(previous?.ref ? { ref: previous.ref } : {}) });
+      const entry = { id: variantId, name, look, ...(note ? { note } : {}), ...(previous?.ref ? { ref: previous.ref } : {}) };
+      // 更新已有变种时原位替换以保持默认顺序（第一个变种为默认），只有新建才追加到末尾
+      const list = previous
+        ? variantsOf(char).map((variant) => (variant.id === variantId ? entry : variant))
+        : [...variantsOf(char), entry];
       char.variants = normalizeVariants(list);
       await saveProject(DIR, project);
       return out(
@@ -848,7 +851,7 @@ async function cmdCharacter() {
     const name = String(flags.name || existing?.name || id).trim();
     const look = String(flags.look || '').trim();
     const note = String(flags.note || '').trim();
-    if (!look) fail('需要 --look：英文外貌描述（发型、五官、服装、体型），不要写汉字名');
+    if (!look) fail('需要 --look：英文基础外貌（永久特征：年龄、发型、五官、肤色、体型；服装与裸体写进变种），不要写汉字名');
 
     if (existing) {
       existing.name = name;
@@ -916,7 +919,8 @@ async function cmdPage() {
   if (action === 'show') {
     const page = await needPage(project);
     if (JSON_MODE) return out({ ok: true, page }, '');
-    return out({ ok: true, page }, flags.summary === false ? JSON.stringify(page, null, 2) : pageOutline(page));
+    const asJson = flags.summary === false || flags.summary === 'false';
+    return out({ ok: true, page }, asJson ? JSON.stringify(page, null, 2) : pageOutline(page));
   }
 
   if (action === 'set') {
@@ -1193,10 +1197,10 @@ async function cmdCompile() {
   const page = await needPage(project);
   const compiled = compilePage(page, project);
   const warnings = compiled.warnings;
-  if (JSON_MODE) return out({ ok: true, json: compiled.json, doc: compiled.doc, warnings, stats: compiled.stats }, '');
+  if (JSON_MODE) return out({ ok: true, doc: compiled.doc, warnings, stats: compiled.stats }, '');
   return out(
-    { ok: true, json: compiled.json, warnings },
-    `第 ${page.index} 页编译结果（${compiled.stats.bytes} 字节，${compiled.stats.items} 项）\n${warningsText(warnings)}\n\n${compiled.json}`
+    { ok: true, warnings, stats: compiled.stats },
+    `第 ${page.index} 页编译结果（${compiled.stats.items} 项，summary ${compiled.stats.chars} 字符，${compiled.stats.bytes} 字节）\n${warningsText(warnings)}`
   );
 }
 
@@ -1211,16 +1215,12 @@ async function cmdRender() {
     const refs = prepared.snapref?.enabled
       ? `\n人物参考：${prepared.snapref.refs.map((r) => `${r.charId}${r.variant ? `/${r.variant}` : ''} → ${r.file}`).join('，')}`
       : '';
+    // --json 默认只给轻量摘要；整张工作流 graph 与填参仅在显式加 --full 时返回，避免撑爆上下文
+    const payload = flags.full
+      ? { ok: true, dryRun: true, workflow: prepared.workflow, values: prepared.values, snapref: prepared.snapref, warnings: prepared.warnings, graph: prepared.graph }
+      : { ok: true, dryRun: true, workflow: prepared.workflow, seed: prepared.values.seed, snapref: prepared.snapref, warnings: prepared.warnings };
     return out(
-      {
-        ok: true,
-        dryRun: true,
-        workflow: prepared.workflow,
-        values: prepared.values,
-        snapref: prepared.snapref,
-        warnings: prepared.warnings,
-        graph: prepared.graph,
-      },
+      payload,
       `会使用工作流 ${prepared.workflow}，seed=${prepared.values.seed}${refs}\n${warningsText(prepared.warnings)}`
     );
   }
@@ -1470,8 +1470,8 @@ function cmdHelp() {
    manga version list [--page N] | manga version apply --id vNNN | manga version delete --id vNNN
 
   出图
-    manga compile --page N                       可选：打印 Moss JSON 与校验（render 会自动编译）
-    manga render  --page N [--seed S] [--steps N] [--dry-run] [--no-ref]
+    manga compile --page N                       开发调试：打印编译统计与校验（--json 返回 doc，不含重复字符串）
+    manga render  --page N [--seed S] [--steps N] [--dry-run [--full]] [--no-ref]
     manga edit    --page N --prompt "把左上角气泡的尾巴删掉" [--seed S] [--dry-run]
 
   预览
