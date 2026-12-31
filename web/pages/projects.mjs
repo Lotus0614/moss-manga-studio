@@ -240,7 +240,7 @@ export default function ProjectsPage() {
           onChange=${(v) => setForm({ ...form, style: v || 'mono' })}
         />
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div class="form-grid-2">
         <div class="field">
           <label>画布宽（16 的倍数）</label>
           <input class="input" type="number" step="16" value=${form.width} onInput=${(e) => setForm({ ...form, width: Number(e.currentTarget.value) || 896 })} />

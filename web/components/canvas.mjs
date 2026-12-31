@@ -117,10 +117,13 @@ function ItemBox({ item, page, index, selected, primary, fillAlpha, characters }
   </g>`;
 }
 
-export default function Canvas({ page, image, showBoxes = true, grid = 4, scale, selection, fillAlpha = 0.5, characters = [], onSelect, onBegin, onChange, onCommit }) {
+export default function Canvas({ page, image, showBoxes = true, grid = 4, scale = 1, multiSelect = false, panMode = false, selection, fillAlpha = 0.5, characters = [], onSelect, onBegin, onChange, onCommit, onPinchZoom }) {
   const [W, H] = page.size;
   const svgRef = useRef(null);
   const dragRef = useRef(null);
+  const pointersRef = useRef(new Map()); // 触屏多指跟踪：pointerId -> { x, y }
+  const pinchRef = useRef(null); // { dist, x, y } 上一帧双指间距与中点
+  const cleanupDragRef = useRef(null);
   const [guides, setGuides] = useState([]);
 
   function pointOf(event) {
@@ -171,6 +174,10 @@ export default function Canvas({ page, image, showBoxes = true, grid = 4, scale,
    *   普通点击     → 选中最上面那个；如果点的是已选中的，就保持整组不动
    */
   function onCanvasDown(event) {
+    if (event.button === 1 || (panMode && event.button === 0)) {
+      beginPan(event);
+      return;
+    }
     if (event.button !== 0) return;
     if (!showBoxes) {
       onSelect?.(null);
@@ -180,7 +187,7 @@ export default function Canvas({ page, image, showBoxes = true, grid = 4, scale,
     const held = idsOf(selection);
 
     if (!hits.length) {
-      if (!event.shiftKey) onSelect?.(null);
+      if (!event.shiftKey && !multiSelect) onSelect?.(null);
       return;
     }
 
@@ -192,13 +199,13 @@ export default function Canvas({ page, image, showBoxes = true, grid = 4, scale,
       target = hits.find((it) => held.includes(it.id)) || hits[0];
     }
 
+    const shiftLike = event.shiftKey || multiSelect;
     let ids;
-    if (event.shiftKey) {
+    if (shiftLike) {
       ids = held.includes(target.id) ? held.filter((id) => id !== target.id) : [...held, target.id];
-      if (!ids.length) {
-        onSelect?.(null);
-        return;
-      }
+      onSelect?.(ids.length ? { kind: target.type, id: ids.includes(target.id) ? target.id : ids[ids.length - 1], ids } : null);
+      // 多选模式下点一下只切换选中，不触发拖动
+      return;
     } else if (held.includes(target.id)) {
       ids = held;
     } else {
@@ -207,10 +214,30 @@ export default function Canvas({ page, image, showBoxes = true, grid = 4, scale,
 
     const primary = ids.includes(selection?.id) ? selection.id : target.id;
     // 多选状态下单击（没有拖动）收敛成单个
-    const collapse = !event.shiftKey && !event.altKey && ids.length > 1 ? target.id : null;
+    const collapse = !event.altKey && ids.length > 1 ? target.id : null;
     onSelect?.({ kind: target.type, id: primary, ids });
     onBegin?.();
     startDrag(event, ids, 'move', primary, collapse);
+  }
+
+  /** 平移视口（抓手模式或鼠标中键拖动）：改外层 .stage 的滚动条 */
+  function beginPan(event) {
+    const stageEl = svgRef.current?.closest('.stage');
+    if (!stageEl) return;
+    event.preventDefault();
+    const start = { x: event.clientX, y: event.clientY, left: stageEl.scrollLeft, top: stageEl.scrollTop };
+    const move = (ev) => {
+      stageEl.scrollLeft = start.left - (ev.clientX - start.x);
+      stageEl.scrollTop = start.top - (ev.clientY - start.y);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   }
 
   function startDrag(event, ids, mode, primary, collapse = null) {
@@ -220,9 +247,54 @@ export default function Canvas({ page, image, showBoxes = true, grid = 4, scale,
       if (item) origin[id] = [...item.bbox];
     }
     if (!origin[primary]) return;
-    dragRef.current = { ids: Object.keys(origin), primary, mode, start: pointOf(event), origin, moved: false, collapse };
+    dragRef.current = { ids: Object.keys(origin), primary, mode, start: pointOf(event), origin, moved: false, collapse, cancelled: false };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp, { once: true });
+  }
+
+  /** 双指捏合开始时取消正在进行的单指拖框：还原 bbox、不保存历史 */
+  function cancelActiveDrag() {
+    const drag = dragRef.current;
+    if (!drag) return;
+    drag.cancelled = true;
+    dragRef.current = null;
+    window.removeEventListener('pointermove', onMove);
+    setGuides([]);
+    onChange?.(drag.ids.map((id) => ({ id, bbox: drag.origin[id] })));
+  }
+
+  function trackPointerDown(e) {
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointersRef.current.size === 2) {
+      cancelActiveDrag();
+      const [a, b] = [...pointersRef.current.values()];
+      pinchRef.current = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      try {
+        for (const id of pointersRef.current.keys()) svgRef.current?.setPointerCapture?.(id);
+      } catch {
+        /* 个别浏览器不支持跨指针捕获时忽略 */
+      }
+    }
+  }
+
+  function trackPointerMove(e) {
+    if (!pointersRef.current.has(e.pointerId)) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pinch = pinchRef.current;
+    if (!pinch || pointersRef.current.size < 2) return;
+    const [a, b] = [...pointersRef.current.values()];
+    const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    const x = (a.x + b.x) / 2;
+    const y = (a.y + b.y) / 2;
+    if (Math.abs(dist - pinch.dist) > 1.5 || Math.hypot(x - pinch.x, y - pinch.y) > 1) {
+      onPinchZoom?.(dist / pinch.dist, x, y, x - pinch.x, y - pinch.y);
+      pinchRef.current = { dist, x, y };
+    }
+  }
+
+  function trackPointerUp(e) {
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
   }
 
   function onMove(event) {
@@ -285,7 +357,7 @@ export default function Canvas({ page, image, showBoxes = true, grid = 4, scale,
     window.removeEventListener('pointermove', onMove);
     setGuides([]);
     dragRef.current = null;
-    if (!drag) return;
+    if (!drag || drag.cancelled) return;
     if (drag.moved) return onCommit?.();
     if (drag.collapse) {
       const item = page.items.find((it) => it.id === drag.collapse);
@@ -293,7 +365,10 @@ export default function Canvas({ page, image, showBoxes = true, grid = 4, scale,
     }
   }
 
-  useEffect(() => () => window.removeEventListener('pointermove', onMove), []);
+  useEffect(() => () => {
+    window.removeEventListener('pointermove', onMove);
+    cleanupDragRef.current?.();
+  }, []);
 
   const handles = (bbox) => {
     const [x1, y1, x2, y2] = bbox;
@@ -311,6 +386,10 @@ export default function Canvas({ page, image, showBoxes = true, grid = 4, scale,
     ];
   };
 
+  // 手柄大小按缩放反算：画布缩得很小时手柄在屏幕上依然有手指点得中的尺寸
+  const coarse = typeof window !== 'undefined' && Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+  const hs = Math.max(12, Math.min(48, (coarse ? 18 : 13) / (scale || 1)));
+  const hitSide = Math.max(hs * 2, (coarse ? 36 : 22) / (scale || 1));
   const selIds = idsOf(selection);
   const primaryId = selection?.id || selIds[selIds.length - 1] || null;
   const selectedItem = primaryId ? page.items.find((it) => it.id === primaryId) : null;
@@ -320,9 +399,18 @@ export default function Canvas({ page, image, showBoxes = true, grid = 4, scale,
     <div class="paper" style=${`width:${W * scale}px;height:${H * scale}px`}>
       <svg
         ref=${svgRef}
+        class=${`page-svg${panMode ? ' pan-mode' : ''}${multiSelect ? ' multi-mode' : ''}`}
+        style="touch-action:none"
         viewBox=${`0 0 ${W} ${H}`}
         width=${W * scale}
         height=${H * scale}
+        onPointerDownCapture=${(e) => {
+          trackPointerDown(e);
+          if (pointersRef.current.size >= 2) e.stopPropagation();
+        }}
+        onPointerMove=${trackPointerMove}
+        onPointerUp=${trackPointerUp}
+        onPointerCancel=${trackPointerUp}
         onPointerDown=${onCanvasDown}
       >
         <rect x="0" y="0" width=${W} height=${H} fill="#ffffff" />
@@ -345,20 +433,21 @@ export default function Canvas({ page, image, showBoxes = true, grid = 4, scale,
             : html`<line class="guide" x1=${g.x1} y1=${g.y} x2=${g.x2} y2=${g.y} />`
         )}
 
-        ${showBoxes && selectedItem && selIds.length === 1
+        ${showBoxes && selectedItem && selIds.length === 1 && !panMode
           ? handles(selectedItem.bbox).map(
               ([mode, x, y]) =>
-                html`<rect
-                  class=${`handle ${mode}`}
-                  x=${x - 6}
-                  y=${y - 6}
-                  width="12"
-                  height="12"
+                html`<g
+                  class=${`handle-wrap ${mode}`}
+                  key=${mode}
                   onPointerDown=${(e) => {
+                    if (pointersRef.current.size >= 2) return;
                     e.stopPropagation();
                     startDrag(e, [selectedItem.id], mode, selectedItem.id);
                   }}
-                />`
+                >
+                  <rect class="handle-hit" x=${x - hitSide / 2} y=${y - hitSide / 2} width=${hitSide} height=${hitSide} fill="transparent" />
+                  <rect class=${`handle ${mode}`} x=${x - hs / 2} y=${y - hs / 2} width=${hs} height=${hs} />
+                </g>`
             )
           : null}
       </svg>

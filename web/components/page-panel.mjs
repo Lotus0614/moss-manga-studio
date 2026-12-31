@@ -169,6 +169,7 @@ export default function PagePanel({ slug, page, mutate, setSelection, characters
   });
 
   function showRefPreview(event, char, entry) {
+    if (window.matchMedia?.('(hover: none), (max-width: 900px)')?.matches) return;
     const variantId = entry?.variant || '';
     const picked = resolveCharacterReference(char, variantId);
     const rect = event.currentTarget.getBoundingClientRect();

@@ -45,6 +45,8 @@ export default function EditModal({ open, base, canEdit = true, onClose, onStart
   const fitModeRef = useRef(true); // true 时窗口尺寸变化自动跟随「适应窗口」
   const anchorRef = useRef(null); // 缩放后要保持锚点不动：{ fracX, fracY, offsetX, offsetY }
   const panRef = useRef(null); // 拖拽平移起点
+  const pointersRef = useRef(new Map()); // 触屏多指跟踪
+  const pinchRef = useRef(null); // { dist, x, y } 双指捏合上一次的间距与中点
 
   /** 视口内能完整放下原图的缩放倍率 */
   function computeFitScale(w = natural.w, h = natural.h) {
@@ -250,9 +252,73 @@ export default function EditModal({ open, base, canEdit = true, onClose, onStart
     }
   }
 
+  /** 以屏幕点 (clientX, clientY) 为中心按比例缩放（函数式更新，适合双指连续触发） */
+  function zoomByAt(factor, clientX, clientY) {
+    const vp = vpRef.current;
+    const img = imgRef.current;
+    if (!vp || !img || !natural.w) return;
+    const vpRect = vp.getBoundingClientRect();
+    const imgRect = img.getBoundingClientRect();
+    const vx = clientX !== undefined ? clientX - (vpRect.left + vp.clientLeft) : vp.clientWidth / 2;
+    const vy = clientY !== undefined ? clientY - (vpRect.top + vp.clientTop) : vp.clientHeight / 2;
+    const ax = clientX !== undefined ? clientX : imgRect.left + imgRect.width / 2;
+    const ay = clientY !== undefined ? clientY : imgRect.top + imgRect.height / 2;
+    anchorRef.current = {
+      nx: imgRect.width ? (ax - imgRect.left) / imgRect.width : 0.5,
+      ny: imgRect.height ? (ay - imgRect.top) / imgRect.height : 0.5,
+      vx,
+      vy,
+    };
+    fitModeRef.current = false;
+    setScale((prev) => clampScale(prev * factor));
+  }
+
+  function trackDown(e) {
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointersRef.current.size === 2) {
+      // 第二根手指落下：取消画了一半的笔迹，切到双指缩放 + 平移
+      setDraft(null);
+      panRef.current = null;
+      setPanning(false);
+      const [a, b] = [...pointersRef.current.values()];
+      pinchRef.current = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      try {
+        for (const id of pointersRef.current.keys()) svgRef.current?.setPointerCapture?.(id);
+      } catch {
+        /* 忽略不支持捕获的情况 */
+      }
+    }
+  }
+
+  function trackMove(e) {
+    if (!pointersRef.current.has(e.pointerId)) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const pinch = pinchRef.current;
+    if (!pinch || pointersRef.current.size < 2) return;
+    const [a, b] = [...pointersRef.current.values()];
+    const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    const x = (a.x + b.x) / 2;
+    const y = (a.y + b.y) / 2;
+    const dx = x - pinch.x;
+    const dy = y - pinch.y;
+    const vp = vpRef.current;
+    if (vp) {
+      vp.scrollLeft -= dx;
+      vp.scrollTop -= dy;
+    }
+    if (Math.abs(dist - pinch.dist) > 1) zoomByAt(dist / pinch.dist, x, y);
+    pinchRef.current = { dist, x, y };
+  }
+
+  function trackUp(e) {
+    pointersRef.current.delete(e.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
+  }
+
   function begin(event) {
     const vp = vpRef.current;
-    const isPan = event.button === 1 || (event.button === 0 && spaceDown);
+    if (pinchRef.current || pointersRef.current.size >= 2) return;
+    const isPan = tool === 'pan' || event.button === 1 || (event.button === 0 && spaceDown);
     if (isPan && vp) {
       event.preventDefault();
       event.stopPropagation();
@@ -280,6 +346,7 @@ export default function EditModal({ open, base, canEdit = true, onClose, onStart
   }
 
   function move(event) {
+    if (pinchRef.current) return;
     if (panRef.current) {
       const pan = panRef.current;
       const vp = vpRef.current;
@@ -305,12 +372,17 @@ export default function EditModal({ open, base, canEdit = true, onClose, onStart
   }
 
   function end(event) {
+    trackUp(event || {});
     if (panRef.current) {
       if (event?.currentTarget?.releasePointerCapture && event.pointerId !== undefined) {
         try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* 忽略已释放的指针 */ }
       }
       panRef.current = null;
       setPanning(false);
+      return;
+    }
+    if (pinchRef.current) {
+      setDraft(null);
       return;
     }
     if (!draft) return;
@@ -416,6 +488,13 @@ export default function EditModal({ open, base, canEdit = true, onClose, onStart
       <div class="edit-main">
         <div class="edit-tools">
           <div class="edit-tool-group">
+            <${IconButton}
+              icon="hand"
+              label="抓手"
+              title="抓手：拖动画面平移视图，不画标记；触屏也可随时用两根手指捏合缩放、移动画面"
+              variant=${tool === 'pan' ? 'on' : undefined}
+              onClick=${() => setTool(tool === 'pan' ? 'brush' : 'pan')}
+            />
             ${(EDIT.tools || []).map(
               (item) => html`<${IconButton}
                 key=${item.value}
@@ -542,13 +621,17 @@ export default function EditModal({ open, base, canEdit = true, onClose, onStart
             />
             <svg
               ref=${svgRef}
-              class=${cls('edit-draw', tool === 'pick' && 'picking', (spaceDown || panning) && (panning ? 'panning' : 'pan-ready'))}
+              class=${cls('edit-draw', tool === 'pick' && 'picking', (spaceDown || tool === 'pan' || panning) && (panning ? 'panning' : 'pan-ready'))}
               viewBox=${`0 0 ${natural.w || 1} ${natural.h || 1}`}
+              onPointerDownCapture=${(e) => {
+                trackDown(e);
+                if (pointersRef.current.size >= 2) e.stopPropagation();
+              }}
               onPointerDown=${begin}
-              onPointerMove=${move}
+              onPointerMove=${(e) => { trackMove(e); move(e); }}
               onPointerUp=${end}
               onPointerCancel=${end}
-              onPointerLeave=${() => { setHoverHex(''); if (!panRef.current) end(); }}
+              onPointerLeave=${(e) => { setHoverHex(''); if (e.pointerType !== 'touch' && !panRef.current && !pinchRef.current) end(e); }}
             >
               ${shapes.map((shape, index) => renderShape(shape, `s${index}`))}
               ${draft ? renderShape(draft, 'draft') : null}
@@ -559,12 +642,12 @@ export default function EditModal({ open, base, canEdit = true, onClose, onStart
 
       <aside class="edit-side">
         <div class="edit-tip">
-          框选或画笔涂鸦后，在下方写修改内容点「开始修」交给模型。也可以先用「取色」吸原图颜色，用画笔把要改的地方涂掉后直接应用涂鸦，不走模型。
+          <span class="edit-tip-text">框选或画笔涂鸦后，在下方写修改内容点「开始修」交给模型。也可以先用「取色」吸原图颜色，用画笔把要改的地方涂掉后直接应用涂鸦，不走模型。</span>
           ${!canEdit ? html`<div class="edit-side-warn">未配置修图模型，「开始修」不可用，仍可直接应用涂鸦。</div>` : null}
         </div>
 
         <div class="edit-prompt-field">
-          <div class="edit-side-label">修改要求 <span class="hint">（交给模型修时必填）</span></div>
+          <div class="edit-side-label">修改要求 <span class="hint edit-side-label-hint">（交给模型修时必填）</span></div>
           <textarea
             class="textarea edit-prompt"
             value=${prompt}
@@ -580,19 +663,20 @@ export default function EditModal({ open, base, canEdit = true, onClose, onStart
             disabled=${busy || !canEdit || !prompt.trim()}
             title=${!canEdit ? '未配置修图模型，仍可用下方「直接应用涂鸦」' : '把涂鸦标记和修改要求交给修图模型生成'}
             onClick=${start}
-          >${starting ? '提交中…' : '开始修（交给模型）'}</${Button}>
+          >${starting ? '提交中…' : html`<span>开始修<span class="btn-sub">（交给模型）</span></span>`}</${Button}>
           <${Button}
             variant="default"
             icon="check"
             disabled=${busy || !shapes.length}
             title=${shapes.length ? '不调用模型，把当前画好涂鸦的图片直接存成新版本并设为当前采用' : '先用画笔或框工具在图上画点内容再直接应用'}
             onClick=${applyDoodle}
-          >${applying ? '保存中…' : '直接应用涂鸦（不走模型）'}</${Button}>
+          >${applying ? '保存中…' : html`<span>直接应用<span class="btn-sub">涂鸦（不走模型）</span></span>`}</${Button}>
         </div>
 
         <div class="edit-side-foot">
           <div>当前共 ${shapes.length} 笔涂鸦标记</div>
-          <div><span class="k">Ctrl</span>+滚轮 缩放 · 按住 <span class="k">空格</span> 拖动平移 · <span class="k">Ctrl</span>+<span class="k">Z</span> 撤回</div>
+          <div class="edit-foot-kbd"><span class="k">Ctrl</span>+滚轮 缩放 · 按住 <span class="k">空格</span> 拖动平移 · <span class="k">Ctrl</span>+<span class="k">Z</span> 撤回</div>
+          <div class="edit-foot-touch">双指捏合缩放/平移 · 点「抓手」单指拖动视图</div>
         </div>
       </aside>
     </div>

@@ -2,11 +2,27 @@
 // 刻意不做状态管理库：跨组件共享的数据都由页面根组件持有，往下传 props。
 
 import { h, render, Fragment } from 'preact';
-import { useState, useEffect, useRef, useCallback, useMemo } from 'preact/hooks';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'preact/hooks';
 import htm from 'htm';
 
 export const html = htm.bind(h);
-export { h, render, Fragment, useState, useEffect, useRef, useCallback, useMemo };
+export { h, render, Fragment, useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo };
+
+/** 监听 CSS 媒体查询（如 '(max-width: 900px)'），窗口跨断点时自动触发重渲染 */
+export function useMediaQuery(query) {
+  const [matches, setMatches] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia ? window.matchMedia(query).matches : false
+  );
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const mql = window.matchMedia(query);
+    const update = () => setMatches(mql.matches);
+    update();
+    mql.addEventListener?.('change', update);
+    return () => mql.removeEventListener?.('change', update);
+  }, [query]);
+  return matches;
+}
 
 export const cls = (...parts) => parts.filter(Boolean).join(' ');
 

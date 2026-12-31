@@ -38,6 +38,12 @@ const ICONS = {
   help: html`<circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" />`,
   external: html`<path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />`,
   list: html`<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />`,
+  eye: html`<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" />`,
+  'eye-off': html`<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" /><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" /><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61" /><line x1="2" x2="22" y1="2" y2="22" />`,
+  hand: html`<path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2" /><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2" /><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />`,
+  edit: html`<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /><path d="m15 5 4 4" />`,
+  layers: html`<path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z" /><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65" /><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />`,
+  image: html`<rect width="18" height="18" x="3" y="3" rx="2" ry="2" /><circle cx="9" cy="9" r="2" /><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />`,
 };
 
 export function Icon({ name, size = 16, class: className }) {
@@ -59,15 +65,15 @@ export function Icon({ name, size = 16, class: className }) {
 const BUTTON_VARIANTS = { primary: 'inv', subtle: 'accent', ghost: 'ghost', danger: 'danger' };
 const ICON_VARIANTS = { danger: 'danger', ghost: 'ghost', on: 'on', primary: 'primary' };
 
-/** 统一文字按钮：variant = default | primary | ghost | subtle | danger */
-export function Button({ icon, iconRight, variant = 'default', size, class: className, children, type = 'button', ...rest }) {
+/** 统一文字按钮：variant = default | primary | ghost | subtle | danger；iconOnlyMobile 时窄屏自动收起文字只留图标 */
+export function Button({ icon, iconRight, variant = 'default', size, iconOnlyMobile = false, class: className, children, type = 'button', ...rest }) {
   return html`<button
     type=${type}
-    class=${cls('btn', BUTTON_VARIANTS[variant], size === 'sm' && 'sm', className)}
+    class=${cls('btn', BUTTON_VARIANTS[variant], size === 'sm' && 'sm', iconOnlyMobile && 'btn-collapse-label', className)}
     ...${rest}
   >
     ${icon ? html`<${Icon} name=${icon} size=${size === 'sm' ? 14 : 16} />` : null}
-    ${children}
+    ${iconOnlyMobile ? html`<span class="btn-label">${children}</span>` : children}
     ${iconRight ? html`<${Icon} name=${iconRight} size=${size === 'sm' ? 14 : 16} />` : null}
   </button>`;
 }
@@ -87,34 +93,133 @@ export function IconButton({ icon, label, title, variant, size, class: className
   </button>`;
 }
 
-/** 统一弹窗：右上角 ×，点遮罩 / Esc 关闭；忙的时候传 closeDisabled */
-export function Modal({ open, title, tag, onClose, children, footer, footerClass, width = 'normal', class: className, closeDisabled = false, maskClose = true }) {
+// 弹窗叠弹窗（如角色表上再开灯箱）时只锁一次背景滚动，全关完再恢复
+let modalLockCount = 0;
+let modalSavedOverflow = '';
+function lockBodyScroll() {
+  if (typeof document === 'undefined') return;
+  if (modalLockCount === 0) {
+    modalSavedOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  modalLockCount += 1;
+}
+function unlockBodyScroll() {
+  if (typeof document === 'undefined' || modalLockCount === 0) return;
+  modalLockCount -= 1;
+  if (modalLockCount === 0) document.body.style.overflow = modalSavedOverflow;
+}
+
+/**
+ * 统一弹窗：右上角 ×，点遮罩 / Esc 关闭；忙的时候传 closeDisabled。
+ * placement: 'center'（默认居中，窄屏自动变底部抽屉）| 'bottom'（任何屏宽都用底部抽屉）| 'full'（占满全屏）。
+ * 底部抽屉支持按住顶部把手向下拖关闭。
+ */
+export function Modal({ open, title, tag, onClose, children, footer, footerClass, width = 'normal', placement = 'center', class: className, closeDisabled = false, maskClose = true }) {
+  const dragCloseRef = useRef(null);
+
   useEffect(() => {
     if (!open) return;
+    lockBodyScroll();
     const onKey = (e) => {
       if (e.key !== 'Escape' || closeDisabled) return;
       e.stopPropagation();
       onClose?.();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      unlockBodyScroll();
+      window.removeEventListener('keydown', onKey);
+    };
   }, [open, closeDisabled, onClose]);
 
   if (!open) return null;
+
+  const onGrabDown = (e) => {
+    if (closeDisabled || !maskClose || e.button !== 0) return;
+    const startY = e.clientY;
+    dragCloseRef.current = { startY };
+    const move = (ev) => {
+      if (!dragCloseRef.current) return;
+      const dy = ev.clientY - startY;
+      if (dy > 90) {
+        dragCloseRef.current = null;
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', up);
+        onClose?.();
+      }
+    };
+    const up = () => {
+      dragCloseRef.current = null;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up, { once: true });
+  };
+
   return html`<div
-    class="modal-mask"
+    class=${cls('modal-mask', placement !== 'center' && `mask-${placement}`)}
     onClick=${(e) => e.target === e.currentTarget && maskClose && !closeDisabled && onClose?.()}
   >
-    <div class=${cls('modal', width === 'wide' && 'wide', className)}>
+    <div class=${cls('modal', width === 'wide' && 'wide', placement !== 'center' && `placement-${placement}`, className)} role="dialog" aria-modal="true">
+      <div class="modal-grab" onPointerDown=${onGrabDown} aria-hidden="true"><span></span></div>
       <header>
         <span class="modal-title">${title}</span>
         ${tag ? html`<span class="tag">${tag}</span>` : null}
         <div class="spacer"></div>
-        <${IconButton} icon="x" label="关闭" variant="ghost" size="sm" class="modal-close" disabled=${closeDisabled} onClick=${onClose} />
+        <${IconButton} icon="x" label="关闭" variant="ghost" class="modal-close" disabled=${closeDisabled} onClick=${onClose} />
       </header>
       <div class="body">${children}</div>
       ${footer ? html`<footer class=${footerClass || ''}>${footer}</footer>` : null}
     </div>
+  </div>`;
+}
+
+/** 通用底部导航栏：items = [{ key, icon, label, badge?, badgeKind?: 'warn', primary? }] */
+export function BottomNav({ items = [], value, onChange, class: className }) {
+  return html`<nav class=${cls('bottom-nav', className)}>
+    ${items.map((it) => {
+      const on = it.key === value;
+      return html`<button
+        type="button"
+        key=${it.key}
+        class=${cls('bn-item', on && 'on', it.primary && 'primary')}
+        aria-current=${on ? 'page' : undefined}
+        onClick=${() => onChange?.(it.key)}
+      >
+        <span class="bn-icon">
+          <${Icon} name=${it.icon} size=${20} />
+          ${it.badge !== undefined && it.badge !== null && it.badge !== ''
+            ? html`<span class=${cls('bn-badge', it.badgeKind === 'warn' && 'warn')}>${it.badge}</span>`
+            : null}
+        </span>
+        <span class="bn-label">${it.label}</span>
+      </button>`;
+    })}
+  </nav>`;
+}
+
+/** 通用分段选择器：options = [{ value, label, icon?, disabled? }] 或字符串数组 */
+export function Segmented({ value, options = [], onChange, size, class: className }) {
+  return html`<div class=${cls('seg', size === 'sm' && 'sm', className)} role="tablist">
+    ${(options || []).map((opt) => {
+      const o = opt && typeof opt === 'object' ? opt : { value: opt, label: String(opt) };
+      const on = o.value === value;
+      return html`<button
+        type="button"
+        key=${String(o.value)}
+        role="tab"
+        aria-selected=${on}
+        class=${cls('seg-item', on && 'on')}
+        disabled=${Boolean(o.disabled)}
+        title=${o.label}
+        onClick=${() => !o.disabled && onChange?.(o.value)}
+      >
+        ${o.icon ? html`<${Icon} name=${o.icon} size=${14} />` : null}
+        <span class="seg-text">${o.label}</span>
+      </button>`;
+    })}
   </div>`;
 }
 
@@ -205,11 +310,17 @@ export function HelpTip({ text, label = '字段说明' }) {
     };
     place();
     const hide = () => setOpen(false);
+    const onDocDown = (e) => {
+      if (triggerRef.current?.contains(e.target) || bubbleRef.current?.contains(e.target)) return;
+      setOpen(false);
+    };
     window.addEventListener('resize', hide);
     window.addEventListener('scroll', hide, true);
+    window.addEventListener('pointerdown', onDocDown, true);
     return () => {
       window.removeEventListener('resize', hide);
       window.removeEventListener('scroll', hide, true);
+      window.removeEventListener('pointerdown', onDocDown, true);
     };
   }, [open, text]);
 
@@ -219,11 +330,11 @@ export function HelpTip({ text, label = '字段说明' }) {
       ref=${triggerRef}
       class="help-tip"
       aria-label=${label}
-      onMouseEnter=${() => setOpen(true)}
-      onMouseLeave=${() => setOpen(false)}
+      onPointerEnter=${(e) => { if (e.pointerType === 'mouse') setOpen(true); }}
+      onPointerLeave=${(e) => { if (e.pointerType === 'mouse') setOpen(false); }}
       onFocus=${() => setOpen(true)}
       onBlur=${() => setOpen(false)}
-      onClick=${(e) => e.preventDefault()}
+      onClick=${(e) => { e.preventDefault(); e.stopPropagation(); setOpen((v) => !v); }}
       onKeyDown=${(e) => {
         if (e.key === 'Escape') setOpen(false);
       }}
@@ -295,7 +406,9 @@ export function Select({
     const el = triggerRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    const width = Math.min(Math.max(r.width, 140), window.innerWidth - 16);
+    // 窄屏触发框很窄时给下拉面板一个可读的最小宽度，避免选项全被截成省略号
+    const minMenuW = window.innerWidth < 768 ? Math.min(220, window.innerWidth - 16) : 140;
+    const width = Math.min(Math.max(r.width, minMenuW), window.innerWidth - 16);
     const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
     const spaceBelow = window.innerHeight - r.bottom - 8;
     const spaceAbove = r.top - 8;

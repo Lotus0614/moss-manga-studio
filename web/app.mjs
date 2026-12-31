@@ -54,16 +54,16 @@ function Topbar({ route, onOpenSettings, onOpenProjectSettings, onOpenCharacters
   const project = app.project;
   const page = app.page;
   return html`<div class="topbar">
-    <div class="brand" onClick=${() => go('/projects')}>MOSS MANGA STUDIO</div>
+    <div class="brand" title="返回项目列表" onClick=${() => go('/projects')}>MOSS MANGA STUDIO</div>
     ${route.name === 'editor' && project
-      ? html`<div class="crumb"><b>${project.name}</b>${page ? ` / 第 ${page.index} 页${page.title ? ` · ${page.title}` : ''}` : ''}</div>`
+      ? html`<div class="crumb" title=${project.name}><b>${project.name}</b><span class="crumb-page">${page ? ` / 第 ${page.index} 页${page.title ? ` · ${page.title}` : ''}` : ''}</span></div>`
       : html`<div class="crumb">项目</div>`}
     <div class="spacer"></div>
-    ${route.name === 'editor' ? html`<${Button} variant="ghost" icon="folder" onClick=${() => go('/projects')}>项目列表</${Button}>` : null}
-    ${route.name === 'editor' ? html`<${Button} variant="ghost" icon="users" onClick=${onOpenCharacters}>角色表</${Button}>` : null}
-    ${route.name === 'editor' ? html`<${Button} variant="ghost" icon="sliders" onClick=${onOpenProjectSettings}>项目设置</${Button}>` : null}
+    ${route.name === 'editor' ? html`<${Button} variant="ghost" icon="folder" iconOnlyMobile=${true} title="项目列表" onClick=${() => go('/projects')}>项目列表</${Button}>` : null}
+    ${route.name === 'editor' ? html`<${Button} variant="ghost" icon="users" iconOnlyMobile=${true} title="角色表" onClick=${onOpenCharacters}>角色表</${Button}>` : null}
+    ${route.name === 'editor' ? html`<${Button} variant="ghost" icon="sliders" iconOnlyMobile=${true} title="项目设置" onClick=${onOpenProjectSettings}>项目设置</${Button}>` : null}
     <${ThemeToggle} />
-    <${Button} icon="settings" onClick=${onOpenSettings}>设置</${Button}>
+    <${Button} icon="settings" iconOnlyMobile=${true} title="全局设置" onClick=${onOpenSettings}>设置</${Button}>
   </div>`;
 }
 
@@ -90,6 +90,7 @@ function App() {
 
   useEffect(() => {
     if (route.name !== 'editor') setApp({ project: null, page: null });
+    document.body.dataset.route = route.name;
   }, [route.name]);
 
   const applyConfig = (next) => {

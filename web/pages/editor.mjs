@@ -18,7 +18,8 @@ import {
   isTypingTarget,
   setApp,
   useApp,
-
+  useMediaQuery,
+  useLayoutEffect,
 } from '../lib.mjs';
 import Canvas from '../components/canvas.mjs';
 import PagePanel from '../components/page-panel.mjs';
@@ -26,7 +27,7 @@ import ItemForm from '../components/item-form.mjs';
 import { TYPES, itemType } from '../../config/manga.mjs';
 import { PromptPanel, HistoryPanel } from '../components/workbench.mjs';
 import EditModal from '../components/edit-modal.mjs';
-import { Button, FormField, Icon, IconButton, Modal, PanelHead, Select } from '../components/ui.mjs';
+import { BottomNav, Button, FormField, Icon, IconButton, Modal, PanelHead, Segmented, Select } from '../components/ui.mjs';
 import { exportLongImage, exportPdf, exportZip, pagesInRange } from '../components/export.mjs';
 import { compilePage } from '../../core/compile.mjs';
 import { useLivePage } from '../realtime.mjs';
@@ -93,6 +94,14 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
   // 修图：点按钮开弹窗，弹窗里画框/涂鸦 + 写指令（也可不走模型直接应用涂鸦）
   const [editOpen, setEditOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
+
+  // 窄屏（≤900px）编辑器：画布常驻，其余三栏以底部抽屉滑出，用底部导航切换
+  const isNarrow = useMediaQuery('(max-width: 900px)');
+  const [mobilePanel, setMobilePanel] = useState(null); // null | 'pages' | 'history' | 'prompt' | 'inspect'
+  const [showAdd, setShowAdd] = useState(false);
+  const [multiSelect, setMultiSelect] = useState(false);
+  const [panMode, setPanMode] = useState(false);
+  const zoomAnchorRef = useRef(null);
 
   const uploadInputRef = useRef(null);
   const stageRef = useRef(null);
@@ -244,15 +253,88 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
     const el = stageRef.current;
     if (!el || !page) return;
     const fit = () => {
-      const w = el.clientWidth - 48;
-      const h = el.clientHeight - 48;
-      setFitScale(Math.max(0.16, Math.min(w / page.size[0], h / page.size[1])));
+      const pad = isNarrow ? 20 : 48;
+      const w = el.clientWidth - pad;
+      const h = el.clientHeight - pad;
+      setFitScale(Math.max(0.12, Math.min(w / page.size[0], h / page.size[1])));
     };
     fit();
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [page?.size?.[0], page?.size?.[1], page]);
+  }, [page?.size?.[0], page?.size?.[1], page, isNarrow]);
+
+  // 切回宽屏时收起窄屏专属浮层，避免残留状态
+  useEffect(() => {
+    if (!isNarrow) {
+      setMobilePanel(null);
+      setShowAdd(false);
+      setMultiSelect(false);
+    }
+  }, [isNarrow]);
+
+  // 视图 popover 点击外部关闭（触屏没有移出 hover 事件）
+  useEffect(() => {
+    if (!viewOpen) return;
+    const onDown = (e) => {
+      if (e.target?.closest?.('.view-menu')) return;
+      setViewOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    return () => window.removeEventListener('pointerdown', onDown, true);
+  }, [viewOpen]);
+
+  /** 缩放到目标 zoom 倍率，保持 clientX/clientY 下的画布点不动（双指捏合与 Ctrl 滚轮共用） */
+  function zoomTo(nextZoom, clientX, clientY) {
+    const stage = stageRef.current;
+    const paper = stage?.querySelector('.page-frame .paper');
+    if (stage && paper) {
+      const sr = stage.getBoundingClientRect();
+      const pr = paper.getBoundingClientRect();
+      const vx = clientX !== undefined ? clientX - (sr.left + stage.clientLeft) : stage.clientWidth / 2;
+      const vy = clientY !== undefined ? clientY - (sr.top + stage.clientTop) : stage.clientHeight / 2;
+      const ax = clientX !== undefined ? clientX : pr.left + pr.width / 2;
+      const ay = clientY !== undefined ? clientY : pr.top + pr.height / 2;
+      zoomAnchorRef.current = {
+        nx: pr.width ? (ax - pr.left) / pr.width : 0.5,
+        ny: pr.height ? (ay - pr.top) / pr.height : 0.5,
+        vx,
+        vy,
+      };
+    }
+    setZoom((prev) => {
+      const raw = typeof nextZoom === 'function' ? nextZoom(prev) : nextZoom;
+      return Math.min(4, Math.max(0.3, raw));
+    });
+  }
+
+  useLayoutEffect(() => {
+    const anchor = zoomAnchorRef.current;
+    zoomAnchorRef.current = null;
+    if (!anchor) return;
+    const stage = stageRef.current;
+    const paper = stage?.querySelector('.page-frame .paper');
+    if (!stage || !paper) return;
+    const sr = stage.getBoundingClientRect();
+    const pr = paper.getBoundingClientRect();
+    const curX = pr.left + anchor.nx * pr.width - (sr.left + stage.clientLeft);
+    const curY = pr.top + anchor.ny * pr.height - (sr.top + stage.clientTop);
+    stage.scrollLeft += curX - anchor.vx;
+    stage.scrollTop += curY - anchor.vy;
+  }, [zoom]);
+
+  // Ctrl / ⌘ + 滚轮以光标为中心缩放（原生 passive:false 才能真正拦截浏览器整页缩放）
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !page) return;
+    const onWheel = (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      zoomTo((prev) => prev * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX, e.clientY);
+    };
+    stage.addEventListener('wheel', onWheel, { passive: false });
+    return () => stage.removeEventListener('wheel', onWheel);
+  }, [page?.id, zoom]);
 
   // ---- 快捷键
   useEffect(() => {
@@ -766,7 +848,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
       : html`<${HistoryPanel}
           versions=${versions}
           current=${current}
-          onPick=${pickVersion}
+          onPick=${(id) => { pickVersion(id); if (isNarrow) setMobilePanel(null); }}
           onApply=${applyVersion}
           onDelete=${deleteVersion}
         />`;
@@ -786,12 +868,35 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
     label: `第 ${p.index} 页${p.title ? ` · ${p.title}` : ''}`,
   }));
 
-  return html`<div class="editor">
-    <aside class="rail">
-      <${PanelHead} class="rail-head" title="页面" count=${pages.length} />
+  // 窄屏底栏导航：点一下滑出对应抽屉，再点一下（或点画布遮罩）收起
+  function onBottomNav(key) {
+    if (key === 'add') {
+      setMobilePanel(null);
+      setShowAdd(true);
+      return;
+    }
+    if (key === 'history' || key === 'prompt') setTab(key);
+    setMobilePanel((prev) => (prev === key ? null : key));
+  }
+
+  const sortedPages = [...pages].sort((a, b) => a.index - b.index);
+  const pagePos = sortedPages.findIndex((p) => p.id === page.id);
+  const prevPage = pagePos > 0 ? sortedPages[pagePos - 1] : null;
+  const nextPage = pagePos >= 0 && pagePos < sortedPages.length - 1 ? sortedPages[pagePos + 1] : null;
+  const wbOpenMobile = mobilePanel === 'history' || mobilePanel === 'prompt';
+
+  return html`<div class=${cls('editor', isNarrow && 'is-narrow')}>
+    ${isNarrow && mobilePanel
+      ? html`<div class="m-sheet-mask" onClick=${() => setMobilePanel(null)}></div>`
+      : null}
+
+    <aside class=${cls('rail', mobilePanel === 'pages' && 'm-open')}>
+      <${PanelHead} class="rail-head" title="页面" count=${pages.length}>
+        <${IconButton} class="m-only-icon" icon="x" label="关闭页面列表" variant="ghost" onClick=${() => setMobilePanel(null)} />
+      </${PanelHead}>
       <div class="rail-list" ref=${railListRef}>
         ${pages.map(
-          (p) => html`<div class=${cls('pg', p.id === page.id && 'on')} key=${p.id} onClick=${() => go(`/p/${projectId}/p/${p.id}`)}>
+          (p) => html`<div class=${cls('pg', p.id === page.id && 'on')} key=${p.id} onClick=${() => { go(`/p/${projectId}/p/${p.id}`); if (isNarrow) setMobilePanel(null); }}>
             <span class="n">${String(p.index).padStart(2, '0')}</span>
             <div class="thumb">
               ${p.cover ? html`<img src=${p.cover} alt="" loading="lazy" />` : html`<span class="ghost">${p.items}项</span>`}
@@ -805,7 +910,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
       </div>
     </aside>
 
-    ${dockCollapsed
+    ${!isNarrow && dockCollapsed
       ? html`<aside class="wb collapsed">
           <button class="wb-expand" title="展开工作台" aria-label="展开工作台" onClick=${() => setDockCollapsed(false)}>
             <${Icon} name="chevron-right" size=${16} />
@@ -822,17 +927,19 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
             </div>`
           )}
         </aside>`
-      : html`<aside class="wb">
+      : html`<aside class=${cls('wb', wbOpenMobile && 'm-open')}>
           <div class="wb-head">
             ${TABS.map(
-              ([key, label]) => html`<div class=${cls('tab', tab === key && 'on')} key=${key} onClick=${() => openTab(key)}>
+              ([key, label]) => html`<div class=${cls('tab', tab === key && 'on')} key=${key} onClick=${() => setTab(key)}>
                 ${label}${tabBadge(key)}
               </div>`
             )}
             <div class="spacer"></div>
-            <button class="wb-fold" title="收起工作台" aria-label="收起工作台" onClick=${() => setDockCollapsed(true)}>
-              <${Icon} name="chevron-left" size=${16} />
-            </button>
+            ${isNarrow
+              ? html`<${IconButton} icon="x" label="关闭" variant="ghost" onClick=${() => setMobilePanel(null)} />`
+              : html`<button class="wb-fold" title="收起工作台" aria-label="收起工作台" onClick=${() => setDockCollapsed(true)}>
+                  <${Icon} name="chevron-left" size=${16} />
+                </button>`}
           </div>
           <div class="wb-body">${workbenchBody}</div>
           <div class="wb-foot" title=${version ? version.id : '还没有生成过'}>
@@ -842,6 +949,10 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
 
     <section class="work">
       <div class="work-head">
+        <div class="m-only-flex page-switch">
+          <${IconButton} icon="chevron-left" label="上一页" title="上一页" variant="ghost" disabled=${!prevPage} onClick=${() => prevPage && go(`/p/${projectId}/p/${prevPage.id}`)} />
+          <${IconButton} icon="chevron-right" label="下一页" title="下一页" variant="ghost" disabled=${!nextPage} onClick=${() => nextPage && go(`/p/${projectId}/p/${nextPage.id}`)} />
+        </div>
         <input
           class="input page-title"
           value=${page.title || ''}
@@ -850,14 +961,14 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
         />
         <span class="meta">${page.size[0]}×${page.size[1]} · ${page.items.length} 项</span>
         ${errors.length
-          ? html`<span class="tag bad">${errors.length} 个错误</span>`
+          ? html`<span class="tag bad" title="页面有校验错误，点开底部「提示词」查看">${errors.length} 错</span>`
           : warns.length
-            ? html`<span class="tag">${warns.length} 个提醒</span>`
+            ? html`<span class="tag">${warns.length} 提醒</span>`
             : null}
         <div class="spacer"></div>
         <div class="head-group actions">
           <${IconButton} icon="undo" label="撤销" title="撤销 (Ctrl+Z)" variant="ghost" onClick=${undo} />
-          <${Button} variant="ghost" icon="download" onClick=${openExport}>导出</${Button}>
+          <${Button} variant="ghost" icon="download" iconOnlyMobile=${true} onClick=${openExport}>导出</${Button}>
           <input
             ref=${uploadInputRef}
             type="file"
@@ -868,6 +979,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
           <${Button}
             variant="ghost"
             icon="upload"
+            iconOnlyMobile=${true}
             disabled=${generating || uploading}
             title=${`上传一张与页面画布相同尺寸（${page.size[0]}×${page.size[1]}）的图片作为本页当前采用图`}
             onClick=${() => uploadInputRef.current?.click()}
@@ -875,6 +987,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
           <${Button}
             class="edit-cta"
             icon="wand"
+            iconOnlyMobile=${true}
             disabled=${generating || !editBase}
             title=${editBase
               ? `修 ${editBase.id} 这一版（可框选交模型，或直接应用涂鸦）${canEdit ? '' : '；当前未配置修图模型，仅可用涂鸦直出'}`
@@ -898,13 +1011,9 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
         <div
           class="stage"
           ref=${stageRef}
-          onWheel=${(e) => {
-            if (!e.ctrlKey && !e.metaKey) return;
-            e.preventDefault();
-            setZoom((z) => Math.min(3, Math.max(0.5, Number((z - Math.sign(e.deltaY) * 0.1).toFixed(2)))));
-          }}
           onPointerDown=${(e) => {
-            if (e.target !== e.currentTarget) return;
+            // 触屏点在画布外空白处交给浏览器原生滚动，避免手动滚动和原生惯性叠加
+            if (e.target !== e.currentTarget || e.pointerType === 'touch') return;
             const el = e.currentTarget;
             const start = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop };
             const move = (ev) => {
@@ -926,31 +1035,52 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
             showBoxes=${showBoxes}
             grid=${grid}
             scale=${scale}
+            multiSelect=${multiSelect}
+            panMode=${panMode}
             selection=${selection}
             characters=${characters}
             onSelect=${select}
             onBegin=${snapshot}
             onChange=${updateBbox}
             onCommit=${saveNow}
+            onPinchZoom=${(factor, cx, cy, dx, dy) => {
+              const stage = stageRef.current;
+              if (stage) {
+                stage.scrollLeft -= dx;
+                stage.scrollTop -= dy;
+              }
+              zoomTo((prev) => prev * factor, cx, cy);
+            }}
           />
         </div>
 
         <div class="canvas-tools">
-          <button
-            class=${cls('canvas-toggle', !showBoxes && 'off')}
-            title="画布上的格子框、序号和标签要不要显示"
+          <${IconButton}
+            class="canvas-box-toggle"
+            icon=${showBoxes ? 'eye' : 'eye-off'}
+            label=${showBoxes ? '隐藏布局框' : '显示布局框'}
+            title=${showBoxes ? '隐藏布局框' : '显示布局框'}
+            variant=${showBoxes ? 'on' : 'ghost'}
             onClick=${() => setShowBoxes((v) => !v)}
-          >${showBoxes ? '隐藏布局信息' : '展示布局信息'}</button>
-          <span class="tools-sep"></span>
-          <div class="view-menu" onPointerEnter=${openView} onPointerLeave=${scheduleCloseView}>
-            <span class="view-trigger">视图<${Icon} name="chevron-down" size=${12} /></span>
+          />
+          <${IconButton}
+            icon="hand"
+            label="抓手平移画布"
+            title="抓手模式：拖动画面移动视口，不移动框（也可双指捏合缩放）"
+            variant=${panMode ? 'on' : 'ghost'}
+            onClick=${() => setPanMode((v) => !v)}
+          />
+          <div class="view-menu" onPointerEnter=${(e) => { if (e.pointerType === 'mouse') openView(); }} onPointerLeave=${(e) => { if (e.pointerType === 'mouse') scheduleCloseView(); }}>
+            <button type="button" class=${cls('view-trigger', viewOpen && 'on')} onClick=${() => setViewOpen((v) => !v)}>
+              视图<${Icon} name="chevron-down" size=${12} />
+            </button>
             ${viewOpen
               ? html`<div class="head-pop">
                   <label class="pop-row">
                     <span>缩放</span>
-                    <input type="range" min="0.5" max="3" step="0.05" value=${zoom} onInput=${(e) => setZoom(Number(e.currentTarget.value))} />
+                    <input type="range" min="0.3" max="3" step="0.05" value=${zoom} onInput=${(e) => zoomTo(Number(e.currentTarget.value))} />
                     <span class="mono small">${Math.round(zoom * 100)}%</span>
-                    <button class="btn sm ghost" onClick=${() => setZoom(1)} title="适应画布">适应</button>
+                    <button class="btn sm ghost" onClick=${() => { zoomAnchorRef.current = null; setZoom(1); const st = stageRef.current; if (st) { st.scrollLeft = 0; st.scrollTop = 0; } }} title="适应画布">适应</button>
                   </label>
                   <label class="pop-row">
                     <span>底色</span>
@@ -978,6 +1108,17 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
           )}
         </div>
 
+        ${isNarrow && selection
+          ? html`<div class="m-sel-bar">
+              <span class="m-sel-name">${multi ? `已选 ${selectedIds.length} 项` : `${itemType(selected?.type)?.label || selected?.type || ''}`}</span>
+              <${Button} size="sm" variant="subtle" icon="sliders" onClick=${() => setMobilePanel('inspect')}>属性</${Button}>
+              <${IconButton} icon="check" label=${multiSelect ? '退出多选模式' : '开启多选模式（点框加减选）'} title="多选：点框加减选，不拖动" variant=${multiSelect ? 'on' : 'ghost'} onClick=${() => setMultiSelect((v) => !v)} />
+              <${IconButton} icon="copy" label="复制选中项" onClick=${copySelected} />
+              <${IconButton} icon="trash" label="删除选中项" variant="danger" onClick=${() => removeItems(selectedIds)} />
+              <${IconButton} icon="x" label="取消选择" variant="ghost" onClick=${() => { setSelection(null); setMultiSelect(false); }} />
+            </div>`
+          : null}
+
         <div class="canvas-hint">
           <span><span class="k">Ctrl</span>滚轮 缩放</span>
           <span><span class="k">Shift</span>点击 多选</span>
@@ -988,18 +1129,20 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
       </div>
     </section>
 
-    <aside class="inspect">
+    <aside class=${cls('inspect', mobilePanel === 'inspect' && 'm-open')}>
       <${PanelHead}
         class="inspect-head"
         title=${multi ? `已选 ${selectedIds.length} 项` : selected ? `${itemType(selected.type)?.label || selected.type}属性` : '页面属性'}
-      />
+      >
+        <${IconButton} class="m-only-icon" icon="x" label="关闭面板" variant="ghost" onClick=${() => setMobilePanel(null)} />
+      </${PanelHead}>
       <div class="inspect-body">${multi
         ? html`<div class="inspect-card">
             <div class="inspect-card-title">
               已选 ${selectedIds.length} 项
               <span class="count">可整体拖动</span>
             </div>
-            <div class="hint">直接在画布上拖动即可移动；Shift + 点击加减选，右侧不逐项编辑。</div>
+            <div class="hint">${isNarrow ? '选中底部「多选」后依次点框加减选；取消多选后可在画布整体拖动。' : '直接在画布上拖动即可移动；Shift + 点击加减选，右侧不逐项编辑。'}</div>
             <div class="col" style="gap:4px">
               ${selectedIds.map((id) => {
                 const it = page.items.find((one) => one.id === id);
@@ -1035,6 +1178,50 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
               selection=${selection}
             />`}</div>
     </aside>
+
+    ${isNarrow
+      ? html`<${BottomNav}
+          class="m-editor-nav"
+          value=${mobilePanel || ''}
+          onChange=${onBottomNav}
+          items=${[
+            { key: 'pages', icon: 'image', label: '页面' },
+            { key: 'history', icon: 'refresh', label: '历史' },
+            { key: 'add', icon: 'plus', label: '添加', primary: true },
+            { key: 'prompt', icon: 'list', label: '提示词', badge: errors.length || '', badgeKind: '' },
+            { key: 'inspect', icon: 'sliders', label: '属性', badge: selectedIds.length || '' },
+          ]}
+        />`
+      : null}
+
+    <${Modal}
+      open=${showAdd}
+      title="添加到当前页"
+      placement="bottom"
+      class="add-item-modal"
+      onClose=${() => setShowAdd(false)}
+    >
+      <div class="add-type-grid">
+        ${TYPES.map(
+          (t) => html`<button
+            type="button"
+            class="add-type-card"
+            key=${t.key}
+            onClick=${() => { setShowAdd(false); addItem(t.key); setMobilePanel('inspect'); }}
+          >
+            <${Icon} name="plus" size=${18} />
+            <span class="add-type-label">${t.label}</span>
+          </button>`
+        )}
+      </div>
+      <${Button}
+        variant="ghost"
+        icon="copy"
+        disabled=${!clipboard.current?.length}
+        onClick=${() => { setShowAdd(false); paste(); }}
+      >粘贴复制过的元素${clipboard.current?.length ? `（${clipboard.current.length} 项）` : ''}</${Button}>
+      <div class="hint">添加后会自动选中，可在弹出的属性面板里填写内容；拖动画布上的框可调整位置。</div>
+    </${Modal}>
 
     <${Modal}
       open=${showExport}
@@ -1079,11 +1266,15 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
 
       <div class="field">
         <label>导出方式</label>
-        <div class="seg">
-          <button class=${cls('seg-item', exportKind === 'pdf' && 'on')} onClick=${() => setExportKind('pdf')}>PDF 每页一张</button>
-          <button class=${cls('seg-item', exportKind === 'long' && 'on')} onClick=${() => setExportKind('long')}>单张长图 PNG</button>
-          <button class=${cls('seg-item', exportKind === 'zip' && 'on')} onClick=${() => setExportKind('zip')}>ZIP 图片包</button>
-        </div>
+        <${Segmented}
+          value=${exportKind}
+          options=${[
+            { value: 'pdf', label: 'PDF 每页一张' },
+            { value: 'long', label: '单张长图 PNG' },
+            { value: 'zip', label: 'ZIP 图片包' },
+          ]}
+          onChange=${setExportKind}
+        />
       </div>
 
       ${exportKind === 'pdf'
