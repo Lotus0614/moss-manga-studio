@@ -512,33 +512,58 @@ a { color: inherit; }
 .edit-size-ctl input[type="range"] { width: 80px; accent-color: var(--brand); }
 .edit-size-val { width: 18px; text-align: right; }
 
+.edit-zoom-group { display: flex; align-items: center; gap: 2px; }
+.edit-zoom-val {
+  min-width: 48px;
+  height: 30px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.edit-zoom-val:hover { background: var(--surface-2); border-color: var(--line); }
+.edit-zoom-11 {
+  height: 26px;
+  margin: 0 2px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  cursor: pointer;
+}
+.edit-zoom-11:hover { color: var(--text); background: var(--surface-2); }
+
 .edit-viewport {
   flex: 1;
   min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: flex; /* 不用 justify/align center：避免内容放大溢出时左上角被裁掉滚不到 */
   overflow: auto;
   padding: 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--surface-2);
 }
-/* width:fit-content + flex:none 让容器紧贴 img，保证绝对定位 SVG 与图片像素 1:1 对齐 */
+/* 子元素 margin:auto：比视口小则居中，比视口大则贴左上、滚动条可完整到达四边 */
 .edit-canvas {
   position: relative;
   flex: none;
-  width: fit-content;
+  margin: auto;
   line-height: 0;
   border: 1px solid var(--edge);
   background: #fff;
 }
 .edit-canvas img {
   display: block;
-  width: auto;
-  height: auto;
-  max-width: calc(95vw - 370px);
-  max-height: calc(94vh - 156px);
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
   user-select: none;
   -webkit-user-drag: none;
 }
@@ -549,8 +574,12 @@ a { color: inherit; }
   height: 100%;
   cursor: crosshair;
   touch-action: none;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 .edit-draw.picking { cursor: crosshair; }
+.edit-draw.pan-ready { cursor: grab; }
+.edit-draw.panning { cursor: grabbing; }
 
 .edit-swatches { display: flex; align-items: center; gap: 5px; }
 .edit-swatches .sw {
@@ -608,7 +637,7 @@ a { color: inherit; }
   .modal.edit-modal.wide { height: auto; max-height: 94vh; overflow: auto; }
   .modal.edit-modal.wide > .body { overflow: auto; }
   .edit-layout { flex-direction: column; height: auto; }
-  .edit-canvas img { max-width: 100%; max-height: 60vh; }
+  .edit-viewport { min-height: 55vh; }
   .edit-side { width: 100%; overflow: visible; }
 }
 
@@ -1214,7 +1243,8 @@ a { color: inherit; }
   font-size: 10px;
   letter-spacing: 0.2em;
 }
-.modal > .body { padding: 14px; display: grid; gap: 12px; overflow: auto; }
+.modal > .body { padding: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; overflow: auto; }
+.modal > .body > * { min-width: 0; }
 .modal > footer {
   padding: 10px 14px;
   border-top: 1px solid var(--line);
@@ -1847,22 +1877,28 @@ body { background: var(--bg); }
 @keyframes task-spin { to { transform: rotate(360deg); } }
 
 /* 导出弹窗：一个表单——选页码、选方式、（PDF 才要）密码、确认 */
-.export-range { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.export-range { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.export-range > .field { min-width: 0; }
 .export-modal .body { gap: 14px; }
 .seg {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 1fr;
+  grid-auto-columns: minmax(0, 1fr);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   overflow: hidden;
 }
 .seg-item {
   height: 34px;
+  min-width: 0;
+  padding: 0 8px;
   border: 0;
   background: var(--surface);
   color: var(--muted);
   font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   cursor: pointer;
 }
 .seg-item + .seg-item { border-left: 1px solid var(--line); }

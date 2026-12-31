@@ -17,6 +17,8 @@ const ICONS = {
   sparkles: html`<path d="m12 3-1.9 5.8a2 2 0 0 1-1.287 1.288L3 12l5.8 1.9a2 2 0 0 1 1.288 1.287L12 21l1.9-5.8a2 2 0 0 1 1.287-1.288L21 12l-5.8-1.9a2 2 0 0 1-1.288-1.287Z" /><path d="M5 3v4" /><path d="M19 17v4" /><path d="M3 5h4" /><path d="M17 19h4" />`,
   play: html`<polygon points="6 3 20 12 6 21 6 3" />`,
   plus: html`<path d="M12 5v14M5 12h14" />`,
+  minus: html`<path d="M5 12h14" />`,
+  maximize: html`<path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />`,
   rect: html`<rect x="4" y="4" width="16" height="16" rx="1.5" />`,
   ellipse: html`<ellipse cx="12" cy="12" rx="9" ry="6.5" />`,
   brush: html`<path d="m9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08" /><path d="M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z" />`,

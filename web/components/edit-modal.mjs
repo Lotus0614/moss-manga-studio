@@ -7,10 +7,14 @@
 // 坐标全部存图片像素（不是屏幕像素），窗口缩放不会把画歪。
 
 import { html, cls, isTypingTarget, useState, useEffect, useRef } from '../lib.mjs';
+import { useLayoutEffect } from 'preact/hooks';
 import { EDIT } from '../../config/manga.mjs';
 import { Button, IconButton, Modal } from './ui.mjs';
 
 const firstSwatch = (EDIT.swatches || [])[0] || { value: 'red', hex: '#e11d48' };
+const MIN_SCALE = 0.1;
+const MAX_SCALE = 8;
+const clampScale = (s) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, s));
 const TOOL_ICONS = { rect: 'rect', ellipse: 'ellipse', brush: 'brush' };
 const TOOL_TITLES = {
   rect: '方框：框选要修改的矩形区域',
@@ -29,12 +33,120 @@ export default function EditModal({ open, base, canEdit = true, onClose, onStart
   const [starting, setStarting] = useState(false);
   const [applying, setApplying] = useState(false);
   const [hoverHex, setHoverHex] = useState('');
+  const [scale, setScale] = useState(1); // 屏幕像素 / 原图像素；1 = 原图 1:1
+  const [spaceDown, setSpaceDown] = useState(false);
+  const [panning, setPanning] = useState(false);
 
   const svgRef = useRef(null);
   const imgRef = useRef(null);
+  const canvasBoxRef = useRef(null);
+  const vpRef = useRef(null);
   const sampleRef = useRef({ src: '', canvas: null });
+  const fitModeRef = useRef(true); // true 时窗口尺寸变化自动跟随「适应窗口」
+  const anchorRef = useRef(null); // 缩放后要保持锚点不动：{ fracX, fracY, offsetX, offsetY }
+  const panRef = useRef(null); // 拖拽平移起点
 
-  // 换一页 / 重新打开：清空涂鸦和输入
+  /** 视口内能完整放下原图的缩放倍率 */
+  function computeFitScale(w = natural.w, h = natural.h) {
+    const vp = vpRef.current;
+    if (!vp || !w || !h) return 1;
+    const availW = Math.max(80, vp.clientWidth - 28);
+    const availH = Math.max(80, vp.clientHeight - 28);
+    return clampScale(Math.min(availW / w, availH / h, 1));
+  }
+
+  function fitToView() {
+    fitModeRef.current = true;
+    anchorRef.current = { resetScroll: true };
+    setScale(computeFitScale());
+    if (vpRef.current) {
+      vpRef.current.scrollLeft = 0;
+      vpRef.current.scrollTop = 0;
+    }
+  }
+
+  /** 缩放到 nextScale（屏幕像素 / 原图像素），保持 clientX/clientY（默认视口中心）下的原图位置不动 */
+  function zoomTo(nextScale, clientX, clientY) {
+    const target = clampScale(nextScale);
+    const vp = vpRef.current;
+    const img = imgRef.current;
+    if (!vp || !img || !natural.w) {
+      fitModeRef.current = false;
+      setScale(target);
+      return;
+    }
+    const vpRect = vp.getBoundingClientRect();
+    const imgRect = img.getBoundingClientRect();
+    const localLeft = vpRect.left + vp.clientLeft;
+    const localTop = vpRect.top + vp.clientTop;
+    const vx = clientX !== undefined ? clientX - localLeft : vp.clientWidth / 2;
+    const vy = clientY !== undefined ? clientY - localTop : vp.clientHeight / 2;
+    // 锚点在原图中的归一化坐标（0–1）
+    const ax = clientX !== undefined ? clientX : imgRect.left + imgRect.width / 2;
+    const ay = clientY !== undefined ? clientY : imgRect.top + imgRect.height / 2;
+    const nx = imgRect.width ? (ax - imgRect.left) / imgRect.width : 0.5;
+    const ny = imgRect.height ? (ay - imgRect.top) / imgRect.height : 0.5;
+    anchorRef.current = { nx, ny, vx, vy };
+    fitModeRef.current = false;
+    setScale(target);
+  }
+
+  function zoomBy(factor, clientX, clientY) {
+    zoomTo(scale * factor, clientX, clientY);
+  }
+
+  // 缩放渲染完成后同步修正滚动条，让锚点（光标下的细节）留在原屏幕位置
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current;
+    anchorRef.current = null;
+    if (!anchor) return;
+    const vp = vpRef.current;
+    const img = imgRef.current;
+    if (!vp || !img) return;
+    if (anchor.resetScroll) {
+      vp.scrollLeft = 0;
+      vp.scrollTop = 0;
+      return;
+    }
+    const vpRect = vp.getBoundingClientRect();
+    const imgRect = img.getBoundingClientRect();
+    const curX = imgRect.left + anchor.nx * imgRect.width - (vpRect.left + vp.clientLeft);
+    const curY = imgRect.top + anchor.ny * imgRect.height - (vpRect.top + vp.clientTop);
+    vp.scrollLeft += curX - anchor.vx;
+    vp.scrollTop += curY - anchor.vy;
+  }, [scale, natural.w, natural.h]);
+
+  // 视口尺寸变化时，处于「适应窗口」模式下自动重新铺满
+  useEffect(() => {
+    if (!open) return;
+    const vp = vpRef.current;
+    if (!vp || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (fitModeRef.current && natural.w && natural.h) {
+        anchorRef.current = { resetScroll: true };
+        setScale(computeFitScale());
+      }
+    });
+    ro.observe(vp);
+    return () => ro.disconnect();
+  }, [open, natural.w, natural.h]);
+
+  // Ctrl + 滚轮以光标为中心缩放（原生 passive:false 拦截，阻止浏览器整页缩放）
+  useEffect(() => {
+    if (!open) return;
+    const vp = vpRef.current;
+    if (!vp) return;
+    const onWheel = (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      zoomBy(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY);
+    };
+    vp.addEventListener('wheel', onWheel, { passive: false });
+    return () => vp.removeEventListener('wheel', onWheel);
+  });
+
+  // 换一页 / 重新打开：清空涂鸦和输入，重置为适应窗口
   useEffect(() => {
     if (!open) return;
     setShapes([]);
@@ -45,23 +157,57 @@ export default function EditModal({ open, base, canEdit = true, onClose, onStart
     setHoverHex('');
     setTool(EDIT.tools[0]?.value || 'rect');
     sampleRef.current = { src: '', canvas: null };
+    panRef.current = null;
+    setPanning(false);
+    setSpaceDown(false);
+    fitModeRef.current = true;
+    setScale(computeFitScale());
   }, [open, base?.id]);
 
-  // Ctrl+Z 撤回：capture 阶段拦下，别让编辑器把整页撤销掉（Esc 关闭由 Modal 统一处理）
+  // 快捷键：Ctrl+Z 撤回涂鸦、Ctrl +/-/0 缩放、按住空格临时切到手型平移（capture 阶段拦下，别影响编辑器整页撤销/缩放）
   useEffect(() => {
     if (!open) return;
-    const onKey = (e) => {
-      if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'z') {
-        // 在提示词框里打字时，撤销的是刚打的字，不是画上去的标记
+    const onKeyDown = (e) => {
+      if (e.code === 'Space' && !isTypingTarget(e.target)) {
+        e.preventDefault();
+        setSpaceDown(true);
+        return;
+      }
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = String(e.key).toLowerCase();
+      if (key === 'z') {
         if (isTypingTarget(e.target)) return;
         e.preventDefault();
         e.stopPropagation();
         setShapes((list) => list.slice(0, -1));
+      } else if (key === '=' || key === '+') {
+        e.preventDefault();
+        zoomBy(1.25);
+      } else if (key === '-') {
+        e.preventDefault();
+        zoomBy(1 / 1.25);
+      } else if (key === '0') {
+        e.preventDefault();
+        fitToView();
       }
     };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, [open]);
+    const onKeyUp = (e) => {
+      if (e.code === 'Space') setSpaceDown(false);
+    };
+    const onBlur = () => {
+      setSpaceDown(false);
+      panRef.current = null;
+      setPanning(false);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('keyup', onKeyUp, true);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('keyup', onKeyUp, true);
+      window.removeEventListener('blur', onBlur);
+    };
+  });
 
   if (!open) return null;
 
@@ -105,7 +251,17 @@ export default function EditModal({ open, base, canEdit = true, onClose, onStart
   }
 
   function begin(event) {
-    if (busy || event.button !== 0) return;
+    const vp = vpRef.current;
+    const isPan = event.button === 1 || (event.button === 0 && spaceDown);
+    if (isPan && vp) {
+      event.preventDefault();
+      event.stopPropagation();
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      panRef.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: vp.scrollLeft, top: vp.scrollTop };
+      setPanning(true);
+      return;
+    }
+    if (busy || event.button !== 0 || spaceDown) return;
     if (tool === 'pick') {
       const hex = samplePixel(event);
       if (hex) {
@@ -124,6 +280,15 @@ export default function EditModal({ open, base, canEdit = true, onClose, onStart
   }
 
   function move(event) {
+    if (panRef.current) {
+      const pan = panRef.current;
+      const vp = vpRef.current;
+      if (vp) {
+        vp.scrollLeft = pan.left - (event.clientX - pan.x);
+        vp.scrollTop = pan.top - (event.clientY - pan.y);
+      }
+      return;
+    }
     if (tool === 'pick' && !busy) {
       setHoverHex(samplePixel(event));
       return;
@@ -139,7 +304,15 @@ export default function EditModal({ open, base, canEdit = true, onClose, onStart
     });
   }
 
-  function end() {
+  function end(event) {
+    if (panRef.current) {
+      if (event?.currentTarget?.releasePointerCapture && event.pointerId !== undefined) {
+        try { event.currentTarget.releasePointerCapture(event.pointerId); } catch { /* 忽略已释放的指针 */ }
+      }
+      panRef.current = null;
+      setPanning(false);
+      return;
+    }
     if (!draft) return;
     const isLine = draft.tool === 'brush' ? draft.points.length > 1 : Math.abs(draft.x2 - draft.x1) > 3 && Math.abs(draft.y2 - draft.y1) > 3;
     if (isLine) setShapes((list) => [...list, draft]);
@@ -288,6 +461,44 @@ export default function EditModal({ open, base, canEdit = true, onClose, onStart
             />
             <span class="mono small edit-hex" title="当前画笔颜色（取色时先显示悬停像素色）">${tool === 'pick' && hoverHex ? hoverHex : paint.hex}</span>
           </div>
+          <span class="edit-tool-sep"></span>
+          <div class="edit-zoom-group" title="Ctrl + 滚轮缩放 · 空格/鼠标中键拖动平移">
+            <${IconButton}
+              icon="minus"
+              label="缩小"
+              title="缩小 (Ctrl + -)"
+              variant="ghost"
+              disabled=${scale <= MIN_SCALE + 1e-6}
+              onClick=${() => zoomBy(1 / 1.25)}
+            />
+            <button
+              type="button"
+              class="edit-zoom-val"
+              title="当前缩放比例（100% = 原图像素），点击恢复「适应窗口」"
+              onClick=${fitToView}
+            >${Math.round(scale * 100)}%</button>
+            <${IconButton}
+              icon="plus"
+              label="放大"
+              title="放大 (Ctrl + +)"
+              variant="ghost"
+              disabled=${scale >= MAX_SCALE - 1e-6}
+              onClick=${() => zoomBy(1.25)}
+            />
+            <button
+              type="button"
+              class="edit-zoom-11"
+              title="按原图 1:1 像素显示，方便处理小细节"
+              onClick=${() => zoomTo(1)}
+            >1:1</button>
+            <${IconButton}
+              icon="maximize"
+              label="适应窗口"
+              title="适应窗口 (Ctrl + 0)"
+              variant="ghost"
+              onClick=${fitToView}
+            />
+          </div>
           <div class="spacer" style="flex:1"></div>
           <${IconButton}
             icon="undo"
@@ -307,26 +518,37 @@ export default function EditModal({ open, base, canEdit = true, onClose, onStart
           />
         </div>
 
-        <div class="edit-viewport">
-          <div class="edit-canvas">
+        <div class="edit-viewport" ref=${vpRef}>
+          <div
+            class="edit-canvas"
+            ref=${canvasBoxRef}
+            style=${natural.w ? { width: `${Math.round(natural.w * scale)}px`, height: `${Math.round(natural.h * scale)}px` } : undefined}
+          >
             <img
               ref=${imgRef}
               src=${base?.image || ''}
               alt=""
+              draggable="false"
               onLoad=${(e) => {
                 sampleRef.current = { src: '', canvas: null };
-                setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight });
+                const w = e.currentTarget.naturalWidth;
+                const h = e.currentTarget.naturalHeight;
+                setNatural({ w, h });
+                if (fitModeRef.current) {
+                  anchorRef.current = { resetScroll: true };
+                  setScale(computeFitScale(w, h));
+                }
               }}
             />
             <svg
               ref=${svgRef}
-              class=${cls('edit-draw', tool === 'pick' && 'picking')}
+              class=${cls('edit-draw', tool === 'pick' && 'picking', (spaceDown || panning) && (panning ? 'panning' : 'pan-ready'))}
               viewBox=${`0 0 ${natural.w || 1} ${natural.h || 1}`}
               onPointerDown=${begin}
               onPointerMove=${move}
               onPointerUp=${end}
               onPointerCancel=${end}
-              onPointerLeave=${() => { setHoverHex(''); end(); }}
+              onPointerLeave=${() => { setHoverHex(''); if (!panRef.current) end(); }}
             >
               ${shapes.map((shape, index) => renderShape(shape, `s${index}`))}
               ${draft ? renderShape(draft, 'draft') : null}
@@ -370,7 +592,7 @@ export default function EditModal({ open, base, canEdit = true, onClose, onStart
 
         <div class="edit-side-foot">
           <div>当前共 ${shapes.length} 笔涂鸦标记</div>
-          <div><span class="k">Ctrl</span>+<span class="k">Z</span> 撤回上一笔 · <span class="k">Esc</span> 关闭弹窗</div>
+          <div><span class="k">Ctrl</span>+滚轮 缩放 · 按住 <span class="k">空格</span> 拖动平移 · <span class="k">Ctrl</span>+<span class="k">Z</span> 撤回</div>
         </div>
       </aside>
     </div>
