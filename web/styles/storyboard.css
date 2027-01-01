@@ -2682,6 +2682,32 @@ label.icon-btn { cursor: pointer; }
 .cast-panel { display: flex; flex-direction: column; gap: 10px; }
 .cast-variant-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cast-look { min-height: 96px; }
+.ref-prompt { display: flex; flex-direction: column; gap: 6px; }
+.ref-prompt-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ref-prompt-toggle:hover { color: var(--text); }
+.ref-prompt-badge {
+  font-size: 10.5px;
+  line-height: 1.5;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--brand);
+}
+.ref-prompt-caret { font-size: 10px; opacity: 0.7; }
+.ref-prompt-input { min-height: 64px; font-size: 12.5px; line-height: 1.5; resize: vertical; }
 
 /* 弹窗固定头尾，只滚动中间内容 */
 .modal {
@@ -3195,4 +3221,25 @@ button, .seg-item, .pg, .card, .select-trigger { touch-action: manipulation; -we
   body[data-route="editor"] .toasts { bottom: calc(var(--m-nav-h) + 8px); }
 
   .bbox-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+}
+
+/* 生成按钮组合：右侧紧贴下拉小按钮 + 分辨率滑块面板 */
+.gen-split { position: relative; display: inline-flex; align-items: stretch; flex: none; }
+.gen-split .gen-main { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.gen-split .gen-caret {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.28);
+  padding: 0 7px;
+  margin-left: 0;
+}
+.gen-split .gen-caret .icon { width: 13px; height: 13px; }
+.res-pop { width: 236px; gap: 10px; }
+.res-pop-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; }
+.res-pop-head b { font-size: 14px; color: var(--brand); font-variant-numeric: tabular-nums; }
+.res-pop input[type="range"] { width: 100%; margin: 0; accent-color: var(--brand); cursor: pointer; }
+.res-pop-scale { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); }
+.res-pop-tip { font-size: 11.5px; color: var(--text); font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) {
+  .editor.is-narrow .work-head .head-group.actions .gen-caret { width: 28px; height: 34px; padding: 0; justify-content: center; }
 }

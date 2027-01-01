@@ -12,6 +12,7 @@ import { planPageReferences, isSnaprefAutoParam } from '../../core/references.mj
 import { buildReferenceSheet, sanitizeColorWords } from '../../core/refsheet.mjs';
 import { checkWorkflow, saveWorkflow } from '../lib/workflow.mjs';
 import { prepareRender } from '../lib/render.mjs';
+import { prepareReferenceSheet } from '../lib/refsheet.mjs';
 
 let passed = 0;
 const failures = [];
@@ -53,6 +54,41 @@ await test('角色清洗保留 ref，丢弃 tag 字段，参考图元数据只�
   assert.equal(clean.variants[0].ref.file, 'variant.png');
   assert.equal(clean.variants[0].ref.fromBase, undefined);
   assert.equal(clean.variants[1].ref, undefined);
+});
+
+await test('角色 / 变种清洗保留 refPrompt，空值丢弃，look 不变', () => {
+  const [clean] = normalizeCharacters([
+    {
+      ...char,
+      refPrompt: '  custom base prompt  ',
+      variants: [
+        { ...char.variants[0], refPrompt: '  custom variant prompt  ' },
+        { id: 'plain', name: 'PLAIN', look: 'a plain white dress', refPrompt: '   ' },
+      ],
+    },
+  ]);
+  assert.equal(clean.refPrompt, 'custom base prompt');
+  assert.equal(clean.look, char.look);
+  assert.equal(clean.variants[0].refPrompt, 'custom variant prompt');
+  assert.equal('refPrompt' in clean.variants[1], false);
+});
+
+await test('自定义参考图提示词整段覆盖模板，不拼 look / 不追加 completely nude / 不替换颜色词', () => {
+  const custom = 'full body, dark green coat, plain white background, one character';
+  const sheet = buildReferenceSheet({ character: char, style: 'mono', customPrompt: `  ${custom}  ` });
+  assert.equal(sheet.custom, true);
+  assert.equal(sheet.json, custom);
+  assert.equal(sheet.doc, null);
+  assert.equal(sheet.size[0], 1248);
+  assert.equal(sheet.size[1], 832);
+  assert.ok(!/purple hair/i.test(sheet.json));
+  assert.ok(!/completely nude/i.test(sheet.json));
+  assert.ok(/dark green coat/.test(sheet.json), '自定义提示词不做 mono 颜色词转换');
+
+  const blank = buildReferenceSheet({ character: char, style: 'color', customPrompt: '   ' });
+  assert.equal(blank.custom, false);
+  assert.ok(blank.doc && blank.doc.items.length === 4);
+  assert.ok(/completely nude/i.test(blank.json));
 });
 
 await test('黑白参考图把颜色词换成明度词，彩色保留原词', () => {
@@ -287,6 +323,41 @@ await writeFile(join(configDir, 'workflows', 'normal.json'), normalRaw, { encodi
   await writeFile(join(configDir, 'workflows', 'normal.json'), normalRaw, 'utf8');
 });
 await saveWorkflow(configDir, 'examples/workflows/MOSS_IMAGE_SNAPREF_API.json', 'snapref.json');
+
+await test('prepareReferenceSheet：refPrompt 基础图 / 变种图行为', async () => {
+  const config = { workflow: { name: 'normal.json' }, snapref: { name: 'snapref.json' }, params: {} };
+  const baseProject = { slug: 't', defaults: { style: 'color' }, characters: [] };
+  const baseChar = { id: 'rin', name: 'CHARACTER ONE - RIN', look: 'long dark purple hair, amber eyes', refPrompt: 'custom base prompt' };
+
+  const basePrep = await prepareReferenceSheet({ configDir, config, project: baseProject, character: baseChar, variant: null, seed: 42 });
+  assert.equal(basePrep.promptMode, 'custom');
+  assert.equal(basePrep.values.prompt, 'custom base prompt');
+  assert.equal(basePrep.workflow, 'normal.json');
+  assert.equal(basePrep.derived, false);
+  assert.ok(!basePrep.values.enable_snapref);
+
+  const charWithBase = { ...baseChar, ref: { file: 'base.png' } };
+  const variant = { id: 'school', name: 'SCHOOL', look: 'school uniform', refPrompt: 'custom variant prompt' };
+  const varPrep = await prepareReferenceSheet({ configDir, config, project: baseProject, character: charWithBase, variant, seed: 42 });
+  assert.equal(varPrep.promptMode, 'custom');
+  assert.equal(varPrep.values.prompt, 'custom variant prompt');
+  assert.equal(varPrep.workflow, 'snapref.json');
+  assert.equal(varPrep.values.enable_snapref, true);
+  assert.equal(varPrep.values.reference_1, 'moss_ref/base.png');
+
+  const plainVariantPrep = await prepareReferenceSheet({
+    configDir,
+    config,
+    project: baseProject,
+    character: charWithBase,
+    variant: { ...variant, refPrompt: '   ' },
+    seed: 42,
+  });
+  assert.equal(plainVariantPrep.promptMode, 'template');
+  assert.ok(plainVariantPrep.values.prompt.includes('long dark purple hair'));
+  assert.ok(plainVariantPrep.values.prompt.includes('school uniform'));
+  assert.ok(!plainVariantPrep.values.prompt.includes('custom base prompt'));
+});
 
 const mkPage = (items, cast = []) => ({
   id: 'p01',

@@ -44,65 +44,162 @@ export function pagesInRange(pages, from, to) {
   return list.filter((it) => Number(it.index) >= start && Number(it.index) <= end);
 }
 
-/** 竖向拼接成一张长图 */
-export async function exportLongImage(pages, name = 'chapter') {
-  const items = pagesWithImages(pages);
-  if (!items.length) throw new Error('还没有生成任何图片');
-  const images = await Promise.all(items.map((it) => loadImage(it.image)));
-  const width = Math.max(...images.map((img) => img.naturalWidth));
-  const height = images.reduce((sum, img) => sum + img.naturalHeight, 0);
+/** 导出压缩档位：无损原图 或 指定质量的 JPEG，PDF / 长图 / ZIP 三种格式通用 */
+export const EXPORT_QUALITY_OPTIONS = [
+  { value: 'lossless', label: '原图不压缩（保持原图格式，体积最大）' },
+  { value: '0.95', label: '高画质 JPEG 95%（轻度压缩）' },
+  { value: '0.85', label: '均衡压缩 JPEG 85%（推荐）' },
+  { value: '0.7', label: '高压缩 JPEG 70%（体积最小）' },
+];
+
+/** 把 quality 档位解析成具体编码参数：'lossless' 不重新编码，其余数字为 JPEG 质量 */
+function resolveFormat(quality) {
+  if (quality === 'lossless' || quality === 'original') {
+    return { lossless: true, mime: 'image/png', ext: '.png', jsPdfFormat: 'PNG', jpegQuality: undefined };
+  }
+  const q = Number(quality);
+  const jpegQuality = Number.isFinite(q) && q > 0 ? Math.min(1, Math.max(0.1, q)) : 0.85;
+  return { lossless: false, mime: 'image/jpeg', ext: '.jpg', jsPdfFormat: 'JPEG', jpegQuality };
+}
+
+function makeCanvas(width, height) {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = '#ffffff'; // 垫白底，避免原图透明区域转 JPEG 变黑底
   ctx.fillRect(0, 0, width, height);
+  return { canvas, ctx };
+}
+
+function canvasToBlob(canvas, mime, quality) {
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('图片编码失败'))), mime, quality)
+  );
+}
+
+/** 竖向拼接成一张长图 */
+export async function exportLongImage(pages, name = 'chapter', { quality = 0.85 } = {}) {
+  const items = pagesWithImages(pages);
+  if (!items.length) throw new Error('还没有生成任何图片');
+  const fmt = resolveFormat(quality);
+  const images = await Promise.all(items.map((it) => loadImage(it.image)));
+  // 统一宽度拼接：取出现次数最多的页宽（最常见页尺寸）作基准，其它不同分辨率的页等比缩放到同宽，避免大图突出或两侧露白边
+  const widthCounts = new Map();
+  for (const img of images) widthCounts.set(img.naturalWidth, (widthCounts.get(img.naturalWidth) || 0) + 1);
+  let width = images[0].naturalWidth;
+  let bestCount = 0;
+  for (const [w, count] of widthCounts) {
+    if (count > bestCount || (count === bestCount && w < width)) {
+      bestCount = count;
+      width = w;
+    }
+  }
+  const scaledHeight = (img) => Math.max(1, Math.round((img.naturalHeight * width) / img.naturalWidth));
+  const height = images.reduce((sum, img) => sum + scaledHeight(img), 0);
+  const { canvas, ctx } = makeCanvas(width, height);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   let y = 0;
   for (const img of images) {
-    const x = Math.round((width - img.naturalWidth) / 2);
-    ctx.drawImage(img, x, y);
-    y += img.naturalHeight;
+    const th = scaledHeight(img);
+    ctx.drawImage(img, 0, y, width, th);
+    y += th;
   }
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-  download(blob, `${name}-long.png`);
+  if (fmt.lossless) {
+    const blob = await canvasToBlob(canvas, 'image/png');
+    download(blob, `${name}-long.png`);
+  } else {
+    const blob = await canvasToBlob(canvas, fmt.mime, fmt.jpegQuality);
+    download(blob, `${name}-long${fmt.ext}`);
+  }
   return { width, height, pages: images.length };
 }
 
 /** 每页一张的 PDF。密码可选；给了就用 PDF 标准安全处理器加密。 */
-export async function exportPdf(pages, name = 'chapter', { password = '' } = {}) {
+export async function exportPdf(pages, name = 'chapter', { password = '', quality = 0.85 } = {}) {
   const items = pagesWithImages(pages);
   if (!items.length) throw new Error('还没有生成任何图片');
+  const fmt = resolveFormat(quality);
   const jsPDF = await loadJsPdf();
   const images = [];
   for (const it of items) {
     const img = await loadImage(it.image);
-    const canvas = document.createElement('canvas');
-    canvas.width = img.naturalWidth;
-    canvas.height = img.naturalHeight;
-    canvas.getContext('2d').drawImage(img, 0, 0);
-    images.push({ data: canvas.toDataURL('image/jpeg', 0.94), width: img.naturalWidth, height: img.naturalHeight });
+    if (fmt.lossless) {
+      // 无损档直接取原图原始字节嵌进 PDF（原图是 PNG 就 PNG、是 JPEG 就 JPEG，不膨胀体积）
+      const res = await fetch(it.image);
+      if (!res.ok) throw new Error(`图片下载失败：${it.image}（${res.status}）`);
+      const buffer = await res.arrayBuffer();
+      const ext = imageExtension(it.image);
+      if (ext === '.png' || ext === '.jpg' || ext === '.jpeg') {
+        const isPng = ext === '.png';
+        images.push({
+          data: `data:${isPng ? 'image/png' : 'image/jpeg'};base64,${arrayBufferToBase64(buffer)}`,
+          format: isPng ? 'PNG' : 'JPEG',
+          width: img.naturalWidth,
+          height: img.naturalHeight,
+        });
+      } else {
+        // webp 等 jsPDF 不认的格式退回 canvas 编码 PNG 兜底
+        const { canvas, ctx } = makeCanvas(img.naturalWidth, img.naturalHeight);
+        ctx.drawImage(img, 0, 0);
+        images.push({ data: canvas.toDataURL('image/png'), format: 'PNG', width: img.naturalWidth, height: img.naturalHeight });
+      }
+    } else {
+      const { canvas, ctx } = makeCanvas(img.naturalWidth, img.naturalHeight);
+      ctx.drawImage(img, 0, 0);
+      images.push({
+        data: canvas.toDataURL(fmt.mime, fmt.jpegQuality),
+        format: fmt.jsPdfFormat,
+        width: img.naturalWidth,
+        height: img.naturalHeight,
+      });
+    }
   }
   const bytes = buildPdfJs(jsPDF, images, { title: name, password: password.trim() });
   download(new Blob([bytes], { type: 'application/pdf' }), `${name}.pdf`);
   return { pages: images.length, encrypted: Boolean(password.trim()) };
 }
 
-/** 每页一张 PNG，打包成一个 ZIP 下载。图片本来就是压缩格式，直接 store 不二次压缩。 */
-export async function exportZip(pages, name = 'chapter') {
+/** 每页一张打包成 ZIP：无损档直接打包原图字节；压缩档按所选 JPEG 质量编码为 .jpg。 */
+export async function exportZip(pages, name = 'chapter', { quality = 0.85 } = {}) {
   const items = pagesWithImages(pages);
   if (!items.length) throw new Error('还没有生成任何图片');
+  const fmt = resolveFormat(quality);
   const files = [];
   for (const it of items) {
-    const res = await fetch(it.image);
-    if (!res.ok) throw new Error(`图片下载失败：${it.image}（${res.status}）`);
-    const data = new Uint8Array(await res.arrayBuffer());
+    let data;
+    let ext;
+    if (fmt.lossless) {
+      const res = await fetch(it.image);
+      if (!res.ok) throw new Error(`图片下载失败：${it.image}（${res.status}）`);
+      data = new Uint8Array(await res.arrayBuffer());
+      ext = imageExtension(it.image);
+    } else {
+      const img = await loadImage(it.image);
+      const { canvas, ctx } = makeCanvas(img.naturalWidth, img.naturalHeight);
+      ctx.drawImage(img, 0, 0);
+      const blob = await canvasToBlob(canvas, fmt.mime, fmt.jpegQuality);
+      data = new Uint8Array(await blob.arrayBuffer());
+      ext = fmt.ext;
+    }
     const number = String(Number.isFinite(Number(it.index)) ? Number(it.index) : files.length + 1).padStart(2, '0');
     const title = safeFilename(it.title);
-    files.push({ name: `${number}${title ? `-${title}` : ''}${imageExtension(it.image)}`, data });
+    files.push({ name: `${number}${title ? `-${title}` : ''}${ext}`, data });
   }
   const bytes = buildZip(files);
   download(new Blob([bytes], { type: 'application/zip' }), `${name}.zip`);
   return { pages: files.length, bytes: bytes.length };
+}
+
+function arrayBufferToBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
 }
 
 /** 文件名里不能出现的字符统一换成空格，去掉首尾空白和结尾的点 */
@@ -294,7 +391,7 @@ export function loadJsPdf() {
 /**
  * 纯函数：给一个 jsPDF 构造函数和已编码的图片，产出 PDF 字节。
  * 拆出来是为了能在 Node 里单测（tools/test-export.mjs），不碰 canvas / DOM。
- * images: [{ data: 'data:image/jpeg;base64,...', width, height }]
+ * images: [{ data: 'data:image/...;base64,...', format?: 'PNG'|'JPEG', width, height }]（format 缺省按 JPEG 兼容旧调用）
  */
 export function buildPdfJs(jsPDF, images, { title = '', password = '' } = {}) {
   if (!images?.length) throw new Error('没有可导出的页面');
@@ -313,7 +410,7 @@ export function buildPdfJs(jsPDF, images, { title = '', password = '' } = {}) {
   if (title) doc.setProperties({ title });
   images.forEach((image, index) => {
     if (index > 0) doc.addPage([image.width, image.height]);
-    doc.addImage(image.data, 'JPEG', 0, 0, image.width, image.height);
+    doc.addImage(image.data, image.format || 'JPEG', 0, 0, image.width, image.height);
   });
   return new Uint8Array(doc.output('arraybuffer'));
 }

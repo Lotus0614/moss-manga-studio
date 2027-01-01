@@ -48,7 +48,9 @@ export async function prepareReferenceSheet({
   seed: seedInput,
 }) {
   const style = project?.defaults?.style || 'mono';
-  const sheet = buildReferenceSheet({ character, variant, style });
+  const customPrompt = String((variant ? variant.refPrompt : character.refPrompt) || '').trim();
+  const sheet = buildReferenceSheet({ character, variant, style, customPrompt });
+  const promptMode = sheet.custom ? 'custom' : 'template';
   const derived = Boolean(variant && character.ref?.file);
 
   const configuredSnapref = String(config?.snapref?.name || '').trim();
@@ -115,6 +117,7 @@ export async function prepareReferenceSheet({
     values,
     workflow: workflow.name,
     sheet,
+    promptMode,
     derived,
     seed,
     upload: derived
@@ -149,6 +152,7 @@ export async function generateReferenceSheet({
       workflow: prepared.workflow,
       seed: prepared.seed,
       derived: prepared.derived,
+      promptMode: prepared.promptMode,
       prompt: prepared.sheet.json,
       doc: prepared.sheet.doc,
       values: prepared.values,
@@ -208,6 +212,7 @@ export async function generateReferenceSheet({
     url: stored.url,
     seed: prepared.seed,
     workflow: prepared.workflow,
+    promptMode: prepared.promptMode,
     derived: prepared.derived,
     ms: result.ms,
     project,

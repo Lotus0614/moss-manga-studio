@@ -2,6 +2,7 @@
 
 import { compilePage } from '../../core/compile.mjs';
 import { blocking } from '../../core/validate.mjs';
+import { scalePageGeometry } from '../../core/manga-doc.mjs';
 import { planPageReferences, SNAPREF_INSTALL_URL } from '../../core/references.mjs';
 import { collectDefaults } from '../../core/placeholders.mjs';
 import { comfyFromSettings } from './comfy.mjs';
@@ -9,7 +10,10 @@ import { readWorkflow, buildValues, fillWorkflow, checkWorkflow } from './workfl
 import { saveImage, addVersion, imageBytes, getPage, pruneUnusedAssets } from './archive.mjs';
 
 export async function prepareRender({ dir, configDir = dir, project, page, config, opts = {} }) {
-  const compiled = compilePage(page, project);
+  // 出图分辨率倍率：不改页面画布与版面坐标，只生成一份等比放大后的临时编译输入喂给模型与工作流
+  const renderScale = Number(page.renderScale);
+  const renderDoc = Number.isFinite(renderScale) && renderScale !== 1 ? scalePageGeometry(page, renderScale) : page;
+  const compiled = compilePage(renderDoc, project);
   const errors = blocking(compiled.warnings);
   if (errors.length) {
     const message =
@@ -19,7 +23,7 @@ export async function prepareRender({ dir, configDir = dir, project, page, confi
     return { ok: false, error: message, errors, warnings: compiled.warnings };
   }
 
-  const refPlan = planPageReferences({ page, project, opts });
+  const refPlan = planPageReferences({ page: renderDoc, project, opts });
   const warnings = [...compiled.warnings, ...refPlan.warnings];
 
   if (!config.workflow?.name) {
@@ -92,7 +96,7 @@ export async function prepareRender({ dir, configDir = dir, project, page, confi
   }
 
   // 取值：自动项覆盖一切；用户参数 项目 > 全局
-  const auto = buildValues({ page, opts });
+  const auto = buildValues({ page: renderDoc, opts });
   auto.prompt = compiled.json;
   if (snaprefMode) Object.assign(auto, refPlan.values);
   const values = { ...(config.params || {}), ...(project?.params || {}), ...auto };

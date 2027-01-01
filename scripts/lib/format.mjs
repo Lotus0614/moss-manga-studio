@@ -19,8 +19,10 @@ export function pageOutline(page) {
       const text = (item.text || '').replace(/\n/g, '⏎').slice(0, 40);
       const dir = item.vertical === undefined ? '跟随' : item.vertical ? '竖' : '横';
       lines.push(`  字 ${item.id} ${box} ${item.kind}/${dir}  「${text}」`);
+    } else if (item.type === 'character') {
+      lines.push(`  人物 ${item.id} ${box} ${item.ref || ''}  ${(item.note || item.desc || '').slice(0, 40)}`);
     } else {
-      lines.push(`  原生 ${item.id} ${box} ${item.label}  ${(item.caption || '').slice(0, 40)}`);
+      lines.push(`  原生 ${item.id} ${box} ${item.label || item.type}  ${(item.caption || item.note || item.desc || '').slice(0, 40)}`);
     }
   }
   if (page.note) lines.push(`  备注：${page.note.slice(0, 80)}`);

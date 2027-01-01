@@ -6,6 +6,7 @@
 // 不做 Agent、不做对话：改内容由用户点，或由外部 Agent 走 CLI。
 
 import { createServer } from 'node:http';
+import { networkInterfaces } from 'node:os';
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, watch } from 'node:fs';
 import { readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -45,10 +46,11 @@ import { normalizeCharacters } from './core/characters.mjs';
 import { createPanelItem } from './core/manga-doc.mjs';
 import { ComfyClient } from './scripts/lib/comfy.mjs';
 
-const PORT = Number(process.env.PORT || 5123);
-const HOST = process.env.HOST || '127.0.0.1';
 const CONFIG_DIR = resolveConfigDir();
 const CONFIG = await readConfig(CONFIG_DIR);
+// 监听地址优先级：环境变量 HOST > config.json 的 server.host > 默认本机回环；端口同理支持 server.port
+const PORT = Number(process.env.PORT || CONFIG.server?.port || 5123);
+const HOST = String(process.env.HOST || CONFIG.server?.host || '127.0.0.1');
 const ARCHIVE = resolveArchiveDir(CONFIG, process.env.MOSS_ARCHIVE);
 const WEB = resolve(import.meta.dirname, 'web');
 const CORE = resolve(import.meta.dirname, 'core');
@@ -707,6 +709,7 @@ async function route(req, res, url) {
           file: result.file,
           seed: result.seed,
           workflow: result.workflow,
+          promptMode: result.promptMode,
           derived: result.derived,
           ms: result.ms,
           ref: result.ref,
@@ -994,9 +997,23 @@ setInterval(() => {
 
 // CLI 靠这个文件找到预览服务器（播报出图进度用）
 const SERVER_INFO = join(ARCHIVE, 'server.json');
+/** 局域网 IPv4 访问地址（监听 0.0.0.0 / :: 时打印给手机或另一台电脑用） */
+function lanUrls() {
+  const urls = [];
+  for (const [name, list] of Object.entries(networkInterfaces())) {
+    if (/vEthernet|Hyper-V|VMware|VirtualBox|Loopback|Docker|Tailscale|WSL/i.test(name)) continue;
+    for (const item of list || []) {
+      if (item.family === 'IPv4' && !item.internal) urls.push(`http://${item.address}:${PORT}`);
+    }
+  }
+  return urls;
+}
+
 async function writeServerInfo() {
   try {
-    await writeFile(SERVER_INFO, `${JSON.stringify({ url: `http://${HOST}:${PORT}`, port: PORT, pid: process.pid, at: new Date().toISOString() }, null, 2)}\n`, 'utf8');
+    // CLI 在本机播报出图进度，回环地址始终可达（监听 0.0.0.0 时拿 0.0.0.0 当请求目标在部分系统不通）
+    const localHost = HOST === '0.0.0.0' || HOST === '::' ? '127.0.0.1' : HOST;
+    await writeFile(SERVER_INFO, `${JSON.stringify({ url: `http://${localHost}:${PORT}`, host: HOST, port: PORT, pid: process.pid, at: new Date().toISOString() }, null, 2)}\n`, 'utf8');
   } catch (err) {
     console.error(`[server] 写 server.json 失败（CLI 播报会退化）：${err.message}`);
   }
@@ -1015,6 +1032,9 @@ server.listen(PORT, HOST, async () => {
   await writeServerInfo();
   console.log('');
   console.log(`  MOSS 漫画预览  http://${HOST}:${PORT}`);
+  if (HOST === '0.0.0.0' || HOST === '::') {
+    for (const u of lanUrls()) console.log(`  局域网访问    ${u}`);
+  }
   console.log(`  配置 ${CONFIG_DIR}`);
   console.log(`  存档 ${ARCHIVE}`);
   console.log(`  ComfyUI ${config.comfy.url} · 工作流 ${config.workflow.name || '（未设置）'} · 参数 ${Object.keys(config.params || {}).length} 个`);

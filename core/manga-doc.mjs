@@ -87,6 +87,32 @@ export function normalizeBbox(bbox, size = { width: DEFAULT_SIZE[0], height: DEF
   return [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
 }
 
+/** 画布尺寸按倍数缩放并四舍五入对齐到 16 的倍数（模型尺寸约束，最小 16） */
+export function scaleCanvasSize(size, factor) {
+  const k = Number(factor);
+  if (!Number.isFinite(k) || k < 0.1 || k > 8) {
+    throw new Error(`缩放倍数须在 0.1–8 之间，当前：${factor}`);
+  }
+  const [w, h] = Array.isArray(size) && size.length === 2 ? size : DEFAULT_SIZE;
+  const snap = (v) => Math.max(16, Math.round((Number(v) * k) / GRID) * GRID);
+  return [snap(w), snap(h)];
+}
+
+/** 按比例缩放整页画布尺寸与所有 item.bbox（不改 id 与其它字段，返回新对象） */
+export function scalePageGeometry(page, factor) {
+  const { width, height } = pageSize(page);
+  const nextSize = scaleCanvasSize([width, height], factor);
+  const k = Number(factor);
+  const items = (page.items || []).map((item) => {
+    if (!Array.isArray(item.bbox) || item.bbox.length !== 4) return item;
+    const b = item.bbox.map((v) => Math.round(Number(v) * k));
+    if (b[2] <= b[0]) b[2] = b[0] + 1;
+    if (b[3] <= b[1]) b[3] = b[1] + 1;
+    return { ...item, bbox: b };
+  });
+  return { ...page, size: nextSize, items };
+}
+
 export function bboxArea(bbox) {
   const [x1, y1, x2, y2] = bbox;
   return Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
@@ -256,6 +282,10 @@ export function normalizePage(raw = {}) {
   // 本页角色只认 page.cast；和 character 框完全独立，不做旧数据迁移
   const cast = normalizeCast(raw.cast);
   const fidelity = clampFidelity(raw.fidelity);
+  // 出图分辨率倍率：只放大喂给模型的画布与坐标，不改排版 size / bbox；1 时不写入 JSON
+  const rawRenderScale = Number(raw.renderScale);
+  const renderScale =
+    Number.isFinite(rawRenderScale) && rawRenderScale >= 0.5 && rawRenderScale <= 4 ? rawRenderScale : 1;
 
   const page = {
     id: raw.id || uid('pg'),
@@ -263,6 +293,7 @@ export function normalizePage(raw = {}) {
     title: String(raw.title || ''),
     version: SCHEMA_VERSION,
     size: [size.width, size.height],
+    ...(renderScale !== 1 ? { renderScale } : {}),
     style: isValidStyle(style) ? style : 'mono',
     vertical: raw.vertical !== false,
     scene: String(raw.scene || ''),

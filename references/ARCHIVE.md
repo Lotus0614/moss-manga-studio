@@ -14,6 +14,7 @@
 <存档根>/
 ├── server.json                     # 预览服务运行信息 { url, port, pid }（server.mjs 启动时写入）
 ├── server.pid                      # manga serve 的进程号
+├── previews/                       # page boxes / render --box-preview 生成的框位对照图（引擎不扫描、不参与清理）
 └── projects/<slug>/
     ├── project.json                # 项目设置 + 角色表 + 页序
     ├── pages/pNN.json              # 一页一个文件（创作格式见 FORMAT.md）
@@ -65,8 +66,9 @@
 | `name` | string | 进提示词的英文名，约定 `CHARACTER ONE - MIO`；带变种时合并显示为 `${name} (${variant.name \|\| variant.id})` |
 | `look` | string | 基础外貌原文（用英文描述，不写汉字） |
 | `note` | string? | 中文备注，只给人看 |
+| `refPrompt` | string? | 参考图生成的自定义提示词，与 `look` 分开；非空时整段替换默认四视图模板（不拼 `look`、不自动追加 `completely nude`），不进页面提示词 |
 | `ref` | object? | 基础参考图元数据 `{ file, source?, seed?, workflow?, weight?, note?, createdAt? }` |
-| `variants` | array? | `[{ id, name, look, note?, ref? }]`；同一角色内 `id` 去重，缺 `look` 的条目会被清洗掉，数组顺序即默认顺序（第一个为默认变种） |
+| `variants` | array? | `[{ id, name, look, note?, refPrompt?, ref? }]`；同一角色内 `id` 去重，缺 `look` 的条目会被清洗掉，数组顺序即默认顺序（第一个为默认变种）；变种的 `refPrompt` 只作用于该变种的参考图生成 |
 
 `ref` 对象各字段：
 
@@ -77,9 +79,10 @@
 
 ### 2.2 参考图生成与选图规则
 
+- **自定义参考图提示词**：`character.refPrompt`（基础图）或 `variant.refPrompt`（该变种图）非空时，生成参考图直接使用这段文本作为提示词，**整段覆盖**默认模板：不拼接 `look`、不自动追加 `completely nude`、也不做黑白颜色词替换；尺寸、工作流选择、变种参考基础图的 SnapRef 逻辑保持不变。留空 / 未设置则走下面的默认模板规则；基础与变种的 `refPrompt` 互不继承。
 - **基础参考图**：`1248×832` 四视图 Layout，提示词 = 基础 `look` + 代码追加的 `completely nude`，走普通工作流。
 - **变种参考图**：提示词 = 基础 `look` + 变种 `look`（不拼 `completely nude`）；已有基础图时走 SnapRef 工作流并以基础图为参考，没有基础图时按普通文生图生成。
-- `style` 为 `mono` 或 `sketch` 时，生成参考图会自动把颜色词替换为明度词（`monoColorWords`）。
+- `style` 为 `mono` 或 `sketch` 时，默认模板会自动把颜色词替换为明度词（`monoColorWords`）；自定义 `refPrompt` 原样使用。
 - **渲染选图**（`core/references.mjs` 的 `planPageReferences`，只看 `page.cast`，不读 `character` 框）：
   1. `cast` 条目指定的变种有 `ref` → 用该变种参考图；
   2. 变种没有 `ref` → 回退角色基础 `ref`；
@@ -100,7 +103,7 @@
 
 页面创作字段见 `FORMAT.md`；这里记录 `normalizePage()` / `normalizeItem()` 的存储行为：
 
-- `normalizePage()` 构造固定字段集合：`id`、`index`、`title`、`version`、`size`、`style`、`vertical`、`scene`、`note`、`summaryMeta`、`summaryCaption`、`cast`、`items`（可选 `fidelity`）。**未列出的额外顶层字段（如手写 `reading`）在保存时会丢失**。
+- `normalizePage()` 构造固定字段集合：`id`、`index`、`title`、`version`、`size`、`style`、`vertical`、`scene`、`note`、`summaryMeta`、`summaryCaption`、`cast`、`items`（可选 `fidelity`、`renderScale`；`renderScale` 为 `0.5–4` 且不等于 `1` 时写入，出图时按比例放大喂给模型的坐标与宽高，不改排版 `size`/`bbox`）。**未列出的额外顶层字段（如手写 `reading`）在保存时会丢失**。
 - 旧版数据迁移：v1 的 `panels` + `bubbles` 数组合并进 `items`；`version < 2` 时 `caption` 搬到 `desc`；`bubbles` 的 `type` 映射为 `kind`。
 - `size` 也接受 `{ width, height }` 对象形式读入，归一化后统一存 `[w, h]`；非法或非 16 倍数的 `size` 回退默认 `[896, 1152]`。
 - `item` 公共字段的落盘条件：`note` / `caption` 非空字符串才写入，`tags` / `palette` 非空数组才写入（空值保存时省略）。
@@ -143,7 +146,7 @@
       "id": "v004", "kind": "edit", "base": "v003", "page": "p01", "pageIndex": 1,
       "image": "/media/<slug>/<sha2>.png", "hasLayout": true,
       "editPrompt": "把左上角气泡的尾巴删掉", "prompt": "包装后的整句…",
-      "overlay": "<sha-overlay>.png", "marks": [{ "tool": "rect", "color": "red" }],
+      "overlay": "<sha-overlay>.png", "marks": [{ "tool": "rect", "color": "red", "hex": "#e11d48", "bbox": [640, 60, 800, 320], "refId": "bb_one" }],
       "workflow": "edit.json", "ms": 32400
     }
   ]

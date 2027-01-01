@@ -143,15 +143,18 @@ references/               给 Agent 的指导文档（FORMAT / TECHNIQUES / HAIR
 
 - 入口：CLI `editPage()` 或服务器 `POST /api/projects/:slug/pages/:pageId/edit`（服务器入任务队列）。
 - `prepareEdit()`（`scripts/lib/edit.mjs`）：读 `config.edit.name`；基准版 = 该页当前采用版本（`sourceVersion()`，没有采用记录时取最后一版）；提示词由 `buildEditPrompt({ request, marks })` 按 `config/manga.mjs` 的 `EDIT` 模板包装；编辑工作流需要 `{{prompt}}`、`{{image}}`、`{{seed}}`。
-- `editPage()`：把网页传来的涂鸦合成图（`overlay`）或基准版原图上传 ComfyUI；取输出图存 `images/`；`addVersion(kind: 'edit', items, base, editPrompt, prompt, overlay, marks, ...)`。涂鸦图同样按内容哈希存进 `images/`。和渲染一样，保存前确认页面仍存在。
+- `editPage()`：把涂鸦合成图（`opts.overlay`，网页弹窗用 canvas 合成、CLI 画框由 `box-overlay.mjs` 合成）或基准版原图上传 ComfyUI；取输出图存 `images/`；`addVersion(kind: 'edit', items, base, editPrompt, prompt, overlay, marks, ...)`。涂鸦图同样按内容哈希存进 `images/`。和渲染一样，保存前确认页面仍存在。
+- CLI 画框参数只有 `--box <itemId>[:color]` 与 `--rect x1,y1,x2,y2[:color]`（同名 flag 在 `parseArgs` 中聚合为数组），旧的 CLI `--overlay`/`--marks` 已移除（`opts.overlay`/`opts.marks` 字段本身仍供网页弹窗与内部合成使用）。`scripts/lib/box-overlay.mjs` 纯 Node + `zlib` 解码/编码 8-bit PNG 并画空心实色边框（不写文字标签）；坐标按 `图片宽高 / page.size` 比例换算到底图像素。
+- 版面框对照图（只给 Agent 看，不进历史版本、不发 ComfyUI）：`page boxes` 或 `render --box-preview` 调用同一模块的 `drawPageBoxesOverlay()`（空心框 + 实底 id 标签，按 item 类型配色），默认写到 `<存档根>/previews/<slug>-pNN-boxes.png`（可用 `--out` 覆盖路径）；该目录不在 `images/` 内，`pruneUnusedAssets` 不处理也不误删。
 
 ### 2.4 角色参考人设图
 
-- `core/refsheet.mjs` 的 `buildReferenceSheet()` 用 `config/manga.mjs` 的 `REFERENCE_SHEET` 生成 1248×832 的四视图 Layout JSON；基础图自动追加 `completely nude`，变种图拼「基础 `look` + 变种 `look`」；黑白 / 线稿画风用 `monoColorWords` 把颜色词换成明度词。
+- `core/refsheet.mjs` 的 `buildReferenceSheet()` 用 `config/manga.mjs` 的 `REFERENCE_SHEET` 生成 1248×832 的四视图 Layout JSON；基础图自动追加 `completely nude`，变种图拼「基础 `look` + 变种 `look`」；黑白 / 线稿画风用 `monoColorWords` 把颜色词换成明度词。若目标（`character.refPrompt` 或 `variant.refPrompt`）填了自定义参考图提示词，则整段覆盖默认模板（不拼 `look`、不追加 `completely nude`、不做颜色词替换），只替换提示词，尺寸与工作流逻辑不变。
 - `scripts/lib/refsheet.mjs`：
   - 基础图：普通生图工作流。
   - 变种图且角色已有基础参考图：SnapRef 工作流，带基础图作参考。
   - 生成结果保存到 `images/`，并把 `{ file, source: 'generated', seed, workflow, createdAt }` 写进 `character.ref` 或 `variant.ref`；上传的图标记 `source: 'uploaded'`。
+  - 返回 `promptMode: 'custom' | 'template'` 供 CLI / 网页 / API 提示本次用的提示词来源。
 - 渲染时由 `core/references.mjs` 读取这些元数据决定是否带参考图。
 
 ### 2.5 存档、版本

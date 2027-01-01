@@ -356,10 +356,32 @@ export const EDIT = {
         { value: 'orange', label: '橙', hex: '#ea580c' },
         { value: 'green', label: '绿', hex: '#16a34a' },
         { value: 'blue', label: '蓝', hex: '#2563eb' },
+        { value: 'yellow', label: '黄', hex: '#eab308' },
         { value: 'purple', label: '紫', hex: '#7c3aed' },
         { value: 'black', label: '黑', hex: '#111827' },
     ],
 };
+
+/** 自定义 hex 颜色就近映射到预设色名，避免提示词只写「彩色方框」无法区分 */
+function nearestSwatchForHex(hex) {
+    const match = String(hex || '').match(/^#([0-9a-f]{6})$/i);
+    if (!match) return null;
+    const n = parseInt(match[1], 16);
+    const r = (n >> 16) & 255;
+    const g = (n >> 8) & 255;
+    const b = n & 255;
+    let best = null;
+    let bestDist = Infinity;
+    for (const sw of EDIT.swatches) {
+        const sn = parseInt(sw.hex.slice(1), 16);
+        const dist = (r - ((sn >> 16) & 255)) ** 2 + (g - ((sn >> 8) & 255)) ** 2 + (b - (sn & 255)) ** 2;
+        if (dist < bestDist) {
+            bestDist = dist;
+            best = sw;
+        }
+    }
+    return best;
+}
 
 /** 标记 → 「红色方框和蓝色涂鸦」 */
 export function describeMarks(marks) {
@@ -368,7 +390,7 @@ export function describeMarks(marks) {
     const parts = [];
     for (const mark of list) {
         const tool = EDIT.tools.find((item) => item.value === mark?.tool);
-        const swatch = EDIT.swatches.find((item) => item.value === mark?.color);
+        const swatch = EDIT.swatches.find((item) => item.value === mark?.color) || nearestSwatchForHex(mark?.hex || mark?.color);
         if (!tool) continue;
         const phrase = swatch
             ? `${swatch.label}色${tool.name}`

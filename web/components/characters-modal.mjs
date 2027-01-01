@@ -18,6 +18,9 @@ const cleanId = (raw) =>
     .toLowerCase()
     .replace(/[^a-z0-9_-]+/g, '');
 
+const PROMPT_TIP =
+  '参考图生成用的自定义提示词，和 look 分开：留空使用默认四视图模板；填写后整段替换生成提示词（不拼接 look，不自动追加 completely nude）。变种已有基础参考图时仍会带基础图作参考。';
+
 const mapProject = (project) =>
   (project.characters || []).map((char) => ({
     ...char,
@@ -40,6 +43,8 @@ function buildPayload(rows) {
     };
     const note = String(char.note || '').trim();
     if (note) entry.note = note;
+    const refPrompt = String(char.refPrompt || '').trim();
+    if (refPrompt) entry.refPrompt = refPrompt;
     if (char.ref?.file) entry.ref = { ...char.ref };
 
     const variants = [];
@@ -50,11 +55,13 @@ function buildPayload(rows) {
       if (!vId || vSeen.has(vId) || !look) continue;
       vSeen.add(vId);
       const vNote = String(variant.note || '').trim();
+      const vRefPrompt = String(variant.refPrompt || '').trim();
       variants.push({
         id: vId,
         name: String(variant.name || '').trim() || vId,
         look,
         ...(vNote ? { note: vNote } : {}),
+        ...(vRefPrompt ? { refPrompt: vRefPrompt } : {}),
         ...(variant.ref?.file ? { ref: { ...variant.ref } } : {}),
       });
     }
@@ -88,6 +95,8 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
   const [zoom, setZoom] = useState('');
   // 每个角色卡当前看的是「基础」还是某个变种；key = char.id
   const [activeTab, setActiveTab] = useState({});
+  // 自定义参考图提示词输入框展开状态；key = charId:base|variantId
+  const [promptOpen, setPromptOpen] = useState({});
 
   useEffect(() => {
     if (!open || !slug) return;
@@ -95,6 +104,7 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
     setWorking('');
     setZoom('');
     setActiveTab({});
+    setPromptOpen({});
     api(`/api/projects/${slug}`)
       .then((project) => setList(mapProject(project)))
       .catch((err) => toast(err.message, 'bad'));
@@ -228,7 +238,7 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
         setList(mapProject(res.project));
         onSaved?.(res.project);
       }
-      toast(`参考图已生成（seed ${res.seed}）`);
+      toast(`参考图已生成（seed ${res.seed}${res.promptMode === 'custom' ? '，自定义提示词' : ''}）`);
     } catch (err) {
       toast(err.message, 'bad');
     } finally {
@@ -296,6 +306,37 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
     } catch (err) {
       toast(err.message, 'bad');
     }
+  }
+
+  /** 自定义参考图提示词：折叠编辑区，说明放 tooltip，不占页面 */
+  function renderRefPrompt(index, vIndex, owner) {
+    const isBase = vIndex === null || vIndex === undefined;
+    const char = rows[index];
+    const key = `${cleanId(char?.id)}:${isBase ? 'base' : cleanId(owner?.id)}`;
+    const value = String(owner?.refPrompt || '');
+    const shown = promptOpen[key] !== undefined ? promptOpen[key] : Boolean(value);
+    const toggle = () => setPromptOpen((prev) => ({ ...prev, [key]: !shown }));
+    const onInput = (event) => {
+      const next = event.currentTarget.value;
+      setPromptOpen((prev) => (prev[key] !== undefined ? prev : { ...prev, [key]: true }));
+      if (isBase) patch(index, { refPrompt: next });
+      else patchVariant(index, vIndex, { refPrompt: next });
+    };
+    return html`<div class="ref-prompt">
+      <button type="button" class="ref-prompt-toggle" title=${PROMPT_TIP} onClick=${toggle}>
+        <span>参考图提示词</span>
+        ${value.trim() ? html`<span class="ref-prompt-badge">自定义</span>` : null}
+        <span class="ref-prompt-caret">${shown ? '▾' : '▸'}</span>
+      </button>
+      ${shown
+        ? html`<textarea
+            class="textarea ref-prompt-input"
+            title=${PROMPT_TIP}
+            value=${value}
+            onInput=${onInput}
+          ></textarea>`
+        : null}
+    </div>`;
   }
 
   /** 参考图列：缩略图在上，生成按钮通栏，上传/清除在下面一行 */
@@ -413,6 +454,7 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
                           </div>
                           ${renderRefCol(i, null, char)}
                         </div>
+                        ${renderRefPrompt(i, null, char)}
                       </div>`
                     : variant
                       ? html`<div class="cast-panel">
@@ -451,6 +493,7 @@ export default function CharactersModal({ slug, open, onClose, onSaved }) {
                             </div>
                             ${renderRefCol(i, activeVariantIndex, variant)}
                           </div>
+                          ${renderRefPrompt(i, activeVariantIndex, variant)}
                         </div>`
                       : null}
                 </div>

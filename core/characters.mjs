@@ -150,7 +150,10 @@ export function characterRefsOfPage(page) {
   return ids;
 }
 
-/** 存盘前的清洗：id 转小写 ASCII、去重、只保留 id/name/look/note/variants */
+/**
+ * 存盘前的清洗：id 转小写 ASCII、去重、只保留 id/name/look/note/refPrompt/ref/variants
+ * refPrompt 是参考图生成的自定义提示词，与 look 独立（look 进页面提示词，refPrompt 只影响参考图生成）。
+ */
 export function normalizeCharacters(list) {
   if (!Array.isArray(list)) return [];
   const seen = new Set();
@@ -162,9 +165,11 @@ export function normalizeCharacters(list) {
     const name = String(raw?.name || '').trim() || id;
     const look = String(raw?.look || '').trim();
     const note = String(raw?.note || '').trim();
+    const refPrompt = String(raw?.refPrompt || '').trim();
     const ref = normalizeRef(raw?.ref);
     const entry = { id, name, look };
     if (note) entry.note = note;
+    if (refPrompt) entry.refPrompt = refPrompt;
     if (ref) entry.ref = ref;
     const variants = normalizeVariants(raw?.variants);
     if (variants.length) entry.variants = variants;
@@ -186,8 +191,16 @@ export function normalizeVariants(list) {
     seen.add(id);
     const name = String(raw?.name || '').trim() || id;
     const note = String(raw?.note || '').trim();
+    const refPrompt = String(raw?.refPrompt || '').trim();
     const ref = normalizeRef(raw?.ref);
-    out.push({ id, name, look, ...(note ? { note } : {}), ...(ref ? { ref } : {}) });
+    out.push({
+      id,
+      name,
+      look,
+      ...(note ? { note } : {}),
+      ...(refPrompt ? { refPrompt } : {}),
+      ...(ref ? { ref } : {}),
+    });
   }
   return out;
 }

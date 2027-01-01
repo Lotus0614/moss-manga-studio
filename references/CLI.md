@@ -35,7 +35,8 @@ node manga.mjs render --project slug --page 1 && node manga.mjs render --project
 
 ```bash
 node manga.mjs doctor                          # 查 ComfyUI、三份工作流与版本更新（--no-update 跳过联网查版本）
-node manga.mjs serve --port 5123               # 幂等启动网页：在跑就只回报地址 http://127.0.0.1:5123
+node manga.mjs serve --port 5123               # 幂等启动网页：在跑就只回报地址；加 --lan（或 --host 0.0.0.0）可开放局域网访问
+# 持久开放局域网：node manga.mjs config set server.host=0.0.0.0（之后 serve / start.bat 都生效；改监听地址需先 stop 再 serve，防火墙需放行）
 node manga.mjs open [--port 5123]              # 打开浏览器（不代启动服务）
 node manga.mjs stop [--port 5123]              # 停止指定端口上的预览服务
 node manga.mjs workflow check --json           # 查普通工作流可配参数（--snapref 查人物参考工作流）
@@ -83,12 +84,15 @@ node manga.mjs character variant remove --id rin --variant school
 
 ```bash
 node manga.mjs character ref generate --id rin [--variant school] [--seed S]
+node manga.mjs character ref prompt --id rin [--variant school] --text "…" | --file prompt.txt | --clear
 node manga.mjs character ref set --id rin [--variant school] --file ./ref.png
 node manga.mjs character ref clear --id rin [--variant school]
 node manga.mjs character ref list
 ```
 
 - 基础参考图由代码自动在 `look` 后拼 `completely nude`，所以基础 `look` 不写衣服；变种图拼「基础 `look` + 变种 `look`」，已有基础图时自动参考基础图生成。
+- `character ref prompt` 读写参考图生成的自定义提示词（与 `look` 分开）：不传内容参数时查看当前值；`--text` / `--file` 设置；`--clear` 清除恢复默认模板。基础图用 `character.refPrompt`，变种图用该变种的 `refPrompt`，互不继承。
+- 自定义提示词非空时**整段替换**默认四视图模板，不拼接 `look`、不自动追加 `completely nude`、不做黑白颜色词替换；尺寸（1248×832）、工作流选择与变种参考基础图的 SnapRef 逻辑不变。`character ref list` 的「提示词」列显示 默认 / 自定义。
 - 变种缺参考图时渲染回退基础图；`ref set` 上传现成图片；`ref clear` 清引用并清理无引用旧图。生成参考图直接跑，不用 `--dry-run` 预跑（纯文本也会打印整份提示词）。
 
 ### 4.3 本页 `page.cast`
@@ -112,6 +116,8 @@ node manga.mjs page list
 node manga.mjs page show --page 3                     # 紧凑文本大纲（不加 --json）
 node manga.mjs page set --page 3 --file patch.json [--replace]
 node manga.mjs page set --page 3 --patch '{"title":"车厢"}'
+node manga.mjs page scale --page 3 --factor 2         # 当前页出图分辨率倍率设为 2×（0.5–4，只改出图尺寸，版面画布与框坐标不变）
+node manga.mjs page boxes --page 3 [--out ./p03-boxes.png]   # 生成「当前页图 + 所有 item 框与 id」对照图，供 Agent 用 Read 看图核对
 node manga.mjs page add-character --page 3 --ref rin [--variant school] --bbox 500,420,780,1120 --desc "CHARACTER ONE - RIN, inside PANEL ONE only, standing"
 node manga.mjs page delete --page 3
 ```
@@ -123,19 +129,25 @@ node manga.mjs page delete --page 3
   - `removeItems: ["pn_a"]` 按 id 删除（先合并再删除）。`--replace` 则**整份替换 `items`**（不带 `id` 的自动补 id）；重排整页分镜用 `--replace` 并给保留项带原 `id`。
   - `scope` 错误表示被 `config.editable` 限制（`layout`/`text`/`bubbleType`/`style`），按报错处理。
 - `page add-character` 只往 `items` 加角色框，**不改 `page.cast`、不注入参考图**；需要参考图另跑 `page cast add`。
+- `page boxes` 拿该页当前采用版本的图片，把 `page.items` 所有合法 `bbox` 画成空心框加 `id` 标签（蓝=panel、红=character、绿=bubble、黄=其他），输出对照图路径与干净原图路径供 Agent 用 Read 核对位置偏差。默认写到 `<存档根>/previews/<slug>-pNN-boxes.png`（固定文件名覆盖），可用 `--out` 指定路径；不进历史版本。框坐标按图片实际宽高与 `page.size` 的比例自动换算，设了 `renderScale` 也能对齐。基准图须为 PNG（手动上传的 JPG/WebP 版本会报错提示换版本）。
 - `page delete` 删除该页所有版本与无引用图片，其余页 `index` 重排为 `1..N`（`id`/文件名不变）；执行前先向用户确认。
 
 ## 6. 出图、修图与历史版本
 
 ```bash
-node manga.mjs render --page 3 [--seed 42] [--steps 20] [--cfg 5] [--no-ref]
+node manga.mjs render --page 3 [--seed 42] [--steps 20] [--cfg 5] [--no-ref] [--box-preview]
 node manga.mjs edit --page 5 --prompt "把左上角气泡的尾巴删掉" [--seed S]
+node manga.mjs edit --page 5 [--box id[:颜色]]... [--rect x1,y1,x2,y2[:颜色]]... --prompt "把红色方框里的气泡删掉"
 node manga.mjs version list [--page 3]
 node manga.mjs version apply --id v004 [--page 3]
 node manga.mjs version delete --id v004 [--page 3]
 ```
 
-- **`render`**：直接跑。自动编译校验，`warn` 不拦出图、随结果返回；同页连跑各存一新版本不覆盖。`--seed` 复现构图，`--steps`/`--cfg` 需工作流有对应占位符才生效，`--no-ref` 临时关参考图走普通工作流对比。开预览时网页「任务」浮窗自动显示进度并刷新。`--dry-run` 仅供填参排障（纯文本只打几行；禁加 `--json`，开发确需完整 graph 才用 `--dry-run --json --full`）。
-- **`edit`**：前提 `doctor` 里修图工作流已配好（没配就说明不能修）。`--prompt` 写中文指令，多处小修合并成一句；判断 `edit` 还是 `render` 见 `TECHNIQUES.md`「修图还是重画」。`--overlay`/`--marks` 是网页涂鸦接口不用传；`--dry-run` 只打基准版和包装后提示词（也不加 `--json`）。
+- **`render`**：直接跑。自动编译校验，`warn` 不拦出图、随结果返回；同页连跑各存一新版本不覆盖。`--seed` 复现构图，`--steps`/`--cfg` 需工作流有对应占位符才生效，`--no-ref` 临时关参考图走普通工作流对比。加 `--box-preview` 会在出图后额外生成一张「生成图 + 所有 item 框与 id」对照图（与 `page boxes` 相同），命令行输出其路径供 Agent 用 Read 核对框位漂移，不进历史版本。开预览时网页「任务」浮窗自动显示进度并刷新。`--dry-run` 仅供填参排障（纯文本只打几行；禁加 `--json`，开发确需完整 graph 才用 `--dry-run --json --full`）。
+- **`edit`**：前提 `doctor` 里修图工作流已配好（没配就说明不能修；画框参数解析本身离线可验，出错不会提交 ComfyUI）。`--prompt` 写中文指令，多处小修合并成一句；判断 `edit` 还是 `render` 见 `TECHNIQUES.md`「修图还是重画」。
+  - 画框参数：`--box <itemId>[:颜色]` 引用本页 `items` 中某个框的 `bbox`（`page show` 第二列可看各 item 的 id 与 bbox），`--rect x1,y1,x2,y2[:颜色]` 指定自定义坐标框（坐标按 `page.size` 计算，自动换算到底图实际像素）。两个参数都**可重复传多次**，可混用。
+  - 颜色可写 `red/orange/green/blue/yellow/purple/black`、中文色名（如 `红`、`蓝色`）或 `#RRGGBB`；不写颜色自动分配本命令未用过的颜色。画的框只有不透明实色边框线，**框内部保持原图不动（透明）**，给模型看的图上不写 id 文字。
+  - 命令行会打印每个框的「提示词颜色词」（如「红色方框」，自定义 hex 自动就近映射色名）；在 `--prompt` 里用这些颜色词描述每处要改什么。CLI 不再接收 `--overlay` / `--marks`（这两个参数会直接报错；网页涂鸦由内部通道自动处理）。
+  - 画框输入基于该页当前采用版本（`sourceVersion`），只支持 PNG 基准图；结果照存历史版本，并把完整 `marks`（含 `bbox`、`hex`）和涂鸦图存入版本记录。`--dry-run` 只打基准版、包装后提示词和画框清单（也不加 `--json`）。
 - **`version apply`**：只把该版快照的 `items` 恢复到页面并切当前采用图；`style`/`size`/`scene`/`cast`/`fidelity` 保持当前值。无快照旧版本报错。
 - **`version delete`**：删该版与快照、清理无引用图片；删当前采用版自动回退最新剩余版本（无剩余则该页无采用图）。版本号单调递增不复用。

@@ -7,9 +7,9 @@
 // 所有命令都支持 --json，输出稳定的结构化结果；默认输出给人看的紧凑文本。
 
 import { spawn } from 'node:child_process';
-import { readFile, writeFile, rm } from 'node:fs/promises';
+import { readFile, writeFile, rm, mkdir } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -40,11 +40,13 @@ import {
   removeVersion,
   pruneUnusedAssets,
   cascadeCharacterChanges,
+  imageBytes,
 } from './lib/archive.mjs';
 import { listWorkflows, readWorkflow, saveWorkflow, checkWorkflow } from './lib/workflow.mjs';
 import { ComfyClient } from './lib/comfy.mjs';
 import { prepareRender, renderPage } from './lib/render.mjs';
-import { prepareEdit, fillEdit, editPage } from './lib/edit.mjs';
+import { prepareEdit, fillEdit, editPage, sourceVersion } from './lib/edit.mjs';
+import { resolveBoxMarks, drawEditBoxesOverlay, drawPageBoxesOverlay } from './lib/box-overlay.mjs';
 import { generateReferenceSheet, attachReferenceUpload, clearReference } from './lib/refsheet.mjs';
 import { createReporter } from './lib/reporter.mjs';
 import { checkUpdate, describeUpdate } from './lib/update.mjs';
@@ -88,14 +90,28 @@ function parseArgs(argv) {
     }
     const body = arg.slice(2);
     const eq = body.indexOf('=');
+    let key;
+    let value;
+    let consumedNext = false;
     if (eq >= 0) {
-      flags[body.slice(0, eq)] = body.slice(eq + 1);
+      key = body.slice(0, eq);
+      value = body.slice(eq + 1);
     } else if (i + 1 < argv.length && !argv[i + 1].startsWith('--')) {
-      flags[body] = argv[i + 1];
-      i += 1;
+      key = body;
+      value = argv[i + 1];
+      consumedNext = true;
     } else {
-      flags[body] = true;
+      key = body;
+      value = true;
     }
+    // --box / --rect 支持重复传多次，聚合成数组；其余参数保持覆盖行为不变
+    if (key === 'box' || key === 'rect') {
+      if (flags[key] === undefined) flags[key] = [value];
+      else flags[key].push(value);
+    } else {
+      flags[key] = value;
+    }
+    if (consumedNext) i += 1;
   }
   return { positional, flags };
 }
@@ -238,6 +254,22 @@ async function needPage(project) {
     fail(`找不到第 ${ref} 页（现有：${pages.map((p) => p.index).join(', ') || '无'}）`);
   }
   return page;
+}
+
+/** 把当前页 items 的所有框（按类型上色 + id 标签）画到指定渲染图上，存成独立对照 PNG（不进历史版本） */
+async function savePageBoxesPreview(project, page, baseImageFile, outPath) {
+  const bytes = await imageBytes(DIR, project.slug, baseImageFile);
+  const drawn = drawPageBoxesOverlay({ imageBytes: bytes, pageSize: page.size, items: page.items });
+  const target = resolve(outPath || join(DIR, 'previews', `${project.slug}-p${String(page.index).padStart(2, '0')}-boxes.png`));
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, drawn.png);
+  return {
+    path: target,
+    width: drawn.width,
+    height: drawn.height,
+    count: drawn.count,
+    baseImagePath: join(DIR, 'projects', project.slug, 'images', baseImageFile),
+  };
 }
 
 // ---------------------------------------------------------------- 命令
@@ -714,16 +746,16 @@ async function cmdCharacter() {
     if (sub === 'list') {
       const rows = [];
       for (const char of project.characters) {
-        if (char.ref) rows.push([char.id, '基础', char.ref.file, char.ref.seed ?? '']);
-        else rows.push([char.id, '基础', '（无）', '']);
+        if (char.ref) rows.push([char.id, '基础', char.ref.file, char.ref.seed ?? '', char.refPrompt ? '自定义' : '默认']);
+        else rows.push([char.id, '基础', '（无）', '', char.refPrompt ? '自定义' : '默认']);
         for (const variant of variantsOf(char)) {
-          if (variant.ref) rows.push([`${char.id} / ${variant.id}`, '变种', variant.ref.file, variant.ref.seed ?? '']);
-          else rows.push([`${char.id} / ${variant.id}`, '变种', '（无）', '']);
+          if (variant.ref) rows.push([`${char.id} / ${variant.id}`, '变种', variant.ref.file, variant.ref.seed ?? '', variant.refPrompt ? '自定义' : '默认']);
+          else rows.push([`${char.id} / ${variant.id}`, '变种', '（无）', '', variant.refPrompt ? '自定义' : '默认']);
         }
       }
       return out(
         { ok: true, characters: project.characters },
-        rows.length ? table(rows, ['角色', '类型', '文件', 'seed']) : '项目里还没有角色。',
+        rows.length ? table(rows, ['角色', '类型', '文件', 'seed', '提示词']) : '项目里还没有角色。',
       );
     }
 
@@ -732,6 +764,52 @@ async function cmdCharacter() {
     const variantId = cleanCharacterId(flags.variant);
     const variant = variantId ? variantsOf(char).find((item) => item.id === variantId) : null;
     if (variantId && !variant) fail(`「${char.name}」没有这个变种：${variantId}`);
+
+    // 自定义参考图提示词：与 look 分开保存；留空 = 默认四视图模板
+    if (sub === 'prompt') {
+      const target = variant || char;
+      const targetLabel = variant ? `${char.id} / ${variant.id}` : char.id;
+      const hasText = flags.text !== undefined;
+      const hasFile = flags.file !== undefined;
+      const hasClear = Boolean(flags.clear);
+      if ([hasText, hasFile, hasClear].filter(Boolean).length > 1) {
+        fail('--text、--file、--clear 只能用一个');
+      }
+      if (hasClear) {
+        if (target.refPrompt === undefined) {
+          return out({ ok: true, characterId: char.id, variantId: variantId || '', refPrompt: '', promptMode: 'template' }, `${targetLabel} 没有自定义参考图提示词`);
+        }
+        delete target.refPrompt;
+        await saveProject(DIR, project);
+        return out(
+          { ok: true, characterId: char.id, variantId: variantId || '', refPrompt: '', promptMode: 'template' },
+          `已清除 ${targetLabel} 的自定义参考图提示词（恢复默认模板）`,
+        );
+      }
+      let text = '';
+      if (hasText) {
+        if (flags.text === true) fail('--text 需要一个值');
+        text = String(flags.text).trim();
+        if (!text) fail('自定义参考图提示词不能为空；恢复默认请用 --clear');
+      } else if (hasFile) {
+        if (flags.file === true) fail('--file 需要一个路径');
+        const file = resolve(String(flags.file));
+        text = String(await readFile(file, 'utf8').catch((err) => fail(`读不到提示词文件 ${file}：${err.message}`))).trim();
+        if (!text) fail(`提示词文件是空的：${file}`);
+      } else {
+        const current = String(target.refPrompt || '');
+        return out(
+          { ok: true, characterId: char.id, variantId: variantId || '', refPrompt: current, promptMode: current ? 'custom' : 'template' },
+          current ? `自定义参考图提示词（${targetLabel}）：\n${current}` : `${targetLabel} 使用默认四视图模板（未设置自定义参考图提示词）`,
+        );
+      }
+      target.refPrompt = text;
+      await saveProject(DIR, project);
+      return out(
+        { ok: true, characterId: char.id, variantId: variantId || '', refPrompt: text, promptMode: 'custom' },
+        `已设置 ${targetLabel} 的自定义参考图提示词（生成参考图时整段替换默认模板）`,
+      );
+    }
 
     if (sub === 'generate') {
       const configNow = await readConfig(CONFIG_DIR);
@@ -757,7 +835,7 @@ async function cmdCharacter() {
         return out(
           { ok: true, ...result },
           [
-            `将使用工作流 ${result.workflow}，seed=${result.seed}${result.derived ? '（参考基础图生成变种）' : ''}`,
+            `将使用工作流 ${result.workflow}，seed=${result.seed}${result.derived ? '（参考基础图生成变种）' : ''}${result.promptMode === 'custom' ? '，自定义提示词' : ''}`,
             result.prompt,
           ].join('\n')
         );
@@ -766,7 +844,7 @@ async function cmdCharacter() {
       const lines = [
         `已生成参考图：${target}`,
         `图片：${result.image}`,
-        `seed：${result.seed}，工作流：${result.workflow}${result.derived ? '（参考基础图）' : ''}`,
+        `seed：${result.seed}，工作流：${result.workflow}${result.derived ? '（参考基础图）' : ''}${result.promptMode === 'custom' ? '，自定义提示词' : ''}`,
       ];
       return out({ ok: true, ...result }, lines.join('\n'));
     }
@@ -794,7 +872,7 @@ async function cmdCharacter() {
       return out({ ok: true, ...result }, `已清除${variant ? `变种 ${variant.id} ` : '角色 '}${char.id} 的参考图`);
     }
 
-    fail('用法：manga character ref generate|set|clear|list --id <角色> [--variant <变种>]');
+    fail('用法：manga character ref generate|set|clear|prompt|list --id <角色> [--variant <变种>]');
   }
 
   // 变种：manga character variant set|remove|list --id <角色> --variant <变种>
@@ -1105,6 +1183,49 @@ async function cmdPage() {
     );
   }
 
+  if (action === 'boxes') {
+    const page = await needPage(project);
+    const store = await getVersions(DIR, project.slug);
+    const base = sourceVersion(store, page.id);
+    if (!base) return fail('这一页还没有生成图片：先 render 出图，再用 page boxes 生成框位对照图', 'page');
+    try {
+      const saved = await savePageBoxesPreview(project, page, base.file, flags.out ? String(flags.out) : '');
+      return out(
+        {
+          ok: true,
+          boxPreview: saved.path,
+          base: base.id,
+          image: saved.baseImagePath,
+          width: saved.width,
+          height: saved.height,
+          count: saved.count,
+        },
+        [
+          `第 ${page.index} 页框位对照图已生成（基于 ${base.id}，${saved.width}×${saved.height}，共 ${saved.count} 个框）`,
+          `对照图：${saved.path}（用 Read 打开这张图，对比提示词框与实际画面位置）`,
+          `干净原图：${saved.baseImagePath}`,
+          '颜色规则：蓝=分格 panel，红=人物 character，绿=气泡 bubble，黄=其他框；标签是 item id（对应 page show 第一列）',
+        ].join('\n')
+      );
+    } catch (err) {
+      return fail(err.message, 'page');
+    }
+  }
+
+  if (action === 'scale') {
+    const page = await needPage(project);
+    const factor = Number(flags.factor);
+    if (!Number.isFinite(factor) || factor < 0.5 || factor > 4) fail('需要 --factor <0.5-4 的出图分辨率倍率>（默认 1）');
+    const next = { ...page };
+    if (factor === 1) delete next.renderScale;
+    else next.renderScale = factor;
+    const saved = await savePage(DIR, project.slug, next);
+    return out(
+      { ok: true, renderScale: factor },
+      `第 ${page.index} 页出图分辨率倍率已设为 ${factor}×（版面画布 ${page.size.join('×')} 不变，出图尺寸会按比例放大/缩小），render 生效`
+    );
+  }
+
   if (action === 'delete') {
     const page = await needPage(project);
     const result = await removePage(DIR, project.slug, page.id);
@@ -1282,6 +1403,17 @@ async function cmdRender() {
       image: result.image,
       ...(Number.isFinite(result.seed) ? { seed: result.seed } : {}),
     });
+    let boxPreviewPath = '';
+    let boxPreviewNote = '';
+    if (flags['box-preview']) {
+      try {
+        const preview = await savePageBoxesPreview(project, page, result.file, '');
+        boxPreviewPath = preview.path;
+        boxPreviewNote = `框位对照图：${preview.path}（用 Read 打开，对比提示词框与实际画面位置）`;
+      } catch (err) {
+        boxPreviewNote = `⚠ 图片已生成并保存，但框位对照图生成失败：${err.message}`;
+      }
+    }
     const human = [
       `第 ${page.index} 页已生成（${Date.now() - started}ms）`,
       `图片：${result.image}`,
@@ -1289,9 +1421,10 @@ async function cmdRender() {
       ...(result.snapref?.enabled
         ? [`人物参考：${result.snapref.refs.map((r) => `${r.charId}${r.variant ? `/${r.variant}` : ''}`).join('，')}`]
         : []),
+      ...(boxPreviewNote ? [boxPreviewNote] : []),
       warningsText(result.warnings),
     ].join('\n');
-    out({ ok: true, ...result }, human);
+    out({ ok: true, ...result, ...(boxPreviewPath ? { boxPreview: boxPreviewPath } : {}) }, human);
   } catch (err) {
     await reporter.fail(err);
     return fail(err.message, 'render');
@@ -1304,25 +1437,34 @@ async function cmdEdit() {
   const config = await readConfig(CONFIG_DIR);
 
   const opts = { ...flags };
-  // 涂鸦图：网页里画好的那张整页图，直接当参考图喂进去
-  if (flags.overlay) {
-    try {
-      opts.overlay = await readFile(resolve(String(flags.overlay)));
-      opts.overlayExt = (String(flags.overlay).split('.').pop() || 'png').toLowerCase();
-    } catch (err) {
-      return fail(`读不到涂鸦图 ${flags.overlay}：${err.message}`, 'edit');
-    }
+  if (flags.overlay || flags.marks) {
+    return fail('CLI 修图不再支持 --overlay / --marks 参数，请改用 --box <id>[:颜色] 或 --rect x1,y1,x2,y2[:颜色]', 'edit');
   }
-  if (flags.marks) {
-    // 标记是一段 JSON，Windows 下直接写在命令行里引号很容易被吃掉：支持 --marks @文件
-    try {
-      const raw = String(flags.marks).startsWith('@')
-        ? await readFile(resolve(String(flags.marks).slice(1)), 'utf8')
-        : String(flags.marks);
-      opts.marks = JSON.parse(raw);
-    } catch {
-      return fail('--marks 要写成 JSON，例如 \'[{"tool":"rect","color":"red"}]\'，或 --marks @marks.json', 'edit');
+
+  const markLines = [];
+  const markWarnings = [];
+  if (flags.box !== undefined || flags.rect !== undefined) {
+    const resolved = resolveBoxMarks({ page, boxArgs: flags.box, rectArgs: flags.rect });
+    if (!resolved.ok) return fail(resolved.error, 'edit');
+    if (!String(flags.prompt || '').trim()) {
+      return fail('画框修图需要写 --prompt，例如 --prompt "把红色方框里的气泡删掉"', 'edit');
     }
+    const store = await getVersions(DIR, project.slug);
+    const base = sourceVersion(store, page.id);
+    if (!base) return fail('这一页还没有生成图：先 render 或网页生成一版图片再画框修图', 'edit');
+    try {
+      const baseBytes = await imageBytes(DIR, project.slug, base.file);
+      opts.overlay = drawEditBoxesOverlay({ imageBytes: baseBytes, pageSize: page.size, marks: resolved.marks }).png;
+    } catch (err) {
+      return fail(err.message, 'edit');
+    }
+    opts.overlayExt = 'png';
+    opts.marks = resolved.marks;
+    for (const mark of resolved.marks) {
+      const origin = mark.refId ? 'item ' + mark.refId : '自定义框 ' + mark.id;
+      markLines.push('  ' + origin + '：' + mark.hex + '（提示词写「' + mark.promptColor + '色方框」）bbox=[' + mark.bbox.join(',') + ']');
+    }
+    markWarnings.push(...resolved.warnings);
   }
 
   if (flags['dry-run']) {
@@ -1331,7 +1473,12 @@ async function cmdEdit() {
     const graph = fillEdit(prepared, '<上传后的参考图>');
     return out(
       { ok: true, dryRun: true, workflow: prepared.workflow, base: prepared.base.id, prompt: prepared.prompt, marks: prepared.marks, values: prepared.values, graph },
-      [`会基于 ${prepared.base.id} 修图，工作流 ${prepared.workflow}`, `提示词：${prepared.prompt}`].join('\n')
+      [
+        `会基于 ${prepared.base.id} 修图，工作流 ${prepared.workflow}`,
+        `提示词：${prepared.prompt}`,
+        ...(markLines.length ? ['画框清单（提示词用颜色指代即可）：', ...markLines] : []),
+        ...markWarnings.map((w) => `提醒：${w}`),
+      ].join('\n')
     );
   }
 
@@ -1367,6 +1514,8 @@ async function cmdEdit() {
       `图片：${result.image}`,
       `版本：${result.version.id}`,
       `提示词：${result.prompt}`,
+      ...(markLines.length ? ['画框清单（提示词用颜色指代即可）：', ...markLines] : []),
+      ...markWarnings.map((w) => `提醒：${w}`),
     ].join('\n');
     out({ ok: true, ...result }, human);
   } catch (err) {
@@ -1375,14 +1524,30 @@ async function cmdEdit() {
   }
 }
 
+/** 局域网 IPv4 访问地址列表（--host 0.0.0.0 / --lan 时展示给用户） */
+async function lanUrlsFor(port) {
+  const { networkInterfaces } = await import('node:os');
+  const urls = [];
+  for (const [name, list] of Object.entries(networkInterfaces())) {
+    if (/vEthernet|Hyper-V|VMware|VirtualBox|Loopback|Docker|Tailscale|WSL/i.test(name)) continue;
+    for (const item of list || []) {
+      if (item.family === 'IPv4' && !item.internal) urls.push(`http://${item.address}:${port}`);
+    }
+  }
+  return urls;
+}
+
 async function cmdServe() {
   const port = Number(flags.port || 5123);
+  // --lan 等价于 --host 0.0.0.0；不传则交给环境变量 HOST 或 config.json 的 server.host
+  const host = flags.lan ? '0.0.0.0' : typeof flags.host === 'string' ? flags.host : '';
   const pidFile = join(DIR, 'server.pid');
   if (existsSync(pidFile)) {
     const pid = Number((await readFile(pidFile, 'utf8')).trim());
     try {
       process.kill(pid, 0);
-      return out({ ok: true, running: true, url: `http://127.0.0.1:${port}` }, `预览服务已经在跑：http://127.0.0.1:${port}`);
+      const extra = host ? '\n服务已在运行，如需更换监听地址请先执行 `node manga.mjs stop` 再重新 serve。' : '';
+      return out({ ok: true, running: true, url: `http://127.0.0.1:${port}` }, `预览服务已经在跑：http://127.0.0.1:${port}${extra}`);
     } catch {
       await rm(pidFile, { force: true });
     }
@@ -1391,7 +1556,7 @@ async function cmdServe() {
   const child = spawn(process.execPath, [SERVER], {
     detached: true,
     stdio: 'ignore',
-    env: { ...process.env, MOSS_ARCHIVE: DIR, PORT: String(port) },
+    env: { ...process.env, MOSS_ARCHIVE: DIR, PORT: String(port), ...(host ? { HOST: host } : {}) },
   });
   child.unref();
   await writeFile(pidFile, String(child.pid), 'utf8');
@@ -1407,7 +1572,17 @@ async function cmdServe() {
     }
   }
   if (flags.open) openBrowser(url);
-  out({ ok: true, running: true, url, pid: child.pid }, `预览已启动：${url}\n改完页面保存后刷新即可；关闭用 manga stop`);
+  let lanText = '';
+  try {
+    const info = JSON.parse(await readFile(join(DIR, 'server.json'), 'utf8'));
+    if (info?.host === '0.0.0.0' || info?.host === '::') {
+      const urls = await lanUrlsFor(port);
+      lanText = urls.map((u) => `\n局域网访问：${u}`).join('');
+    }
+  } catch {
+    /* server.json 读不到就只给本机地址 */
+  }
+  out({ ok: true, running: true, url, pid: child.pid }, `预览已启动：${url}${lanText}\n改完页面保存后刷新即可；关闭用 manga stop`);
 }
 
 async function cmdStop() {
@@ -1491,6 +1666,7 @@ function cmdHelp() {
     manga character variant set --id shion --variant 15_nude --name "NUDE 15" --look "15 years old, completely naked"
     manga character variant remove --id shion --variant 15_nude
     manga character ref generate --id shion [--variant 15_nude] [--dry-run]
+    manga character ref prompt --id shion [--variant 15_nude] (--text "..." | --file prompt.txt | --clear)
     manga character ref set --id shion [--variant 15_nude] --file ref.png
     manga character ref clear --id shion [--variant 15_nude]
     manga character ref list
@@ -1498,17 +1674,20 @@ function cmdHelp() {
     manga page list
     manga page show --page N [--summary]
     manga page set  --page N --file patch.json   items 按 id 合并
+    manga page scale --page N --factor 2         设当前页出图分辨率倍率（0.5–4，版面画布与框不变）
+    manga page boxes --page N [--out 路径.png]    生成「当前页图 + 所有 item 框和 id 标签」对照图（用 Read 看）
     manga page cast list|add|remove|weight --page N [--ref ID] [--variant V] [--weight W]   本页角色（同角色可加多个不同变种；remove 带 --variant 只删该变种）
     manga page delete --page N                    删除页面、版本与不再被引用的图片，重排其余页码
    manga version list [--page N] | manga version apply --id vNNN | manga version delete --id vNNN
 
   出图
     manga compile --page N                       开发调试：打印编译统计与校验（--json 返回 doc，不含重复字符串）
-    manga render  --page N [--seed S] [--steps N] [--dry-run [--full]] [--no-ref]
+    manga render  --page N [--seed S] [--steps N] [--dry-run [--full]] [--no-ref] [--box-preview]
     manga edit    --page N --prompt "把左上角气泡的尾巴删掉" [--seed S] [--dry-run]
+    manga edit    --page N [--box id:颜色]... [--rect x1,y1,x2,y2:颜色]... --prompt "把红色方框里的气泡删掉"
 
   预览
-    manga serve [--port 5123] [--open] | manga stop | manga open
+    manga serve [--port 5123] [--host 0.0.0.0 | --lan] [--open] | manga stop | manga open
 
  全局：--dir <存档目录>  --project <slug>  --json
 `);

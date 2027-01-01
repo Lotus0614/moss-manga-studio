@@ -25,9 +25,9 @@ export function styleOfReferenceSheet(style = 'mono') {
 }
 
 /**
- * @param {{character:object, variant?:object|null, style?:string}} input
+ * @param {{character:object, variant?:object|null, style?:string, customPrompt?:string}} input
  */
-export function buildReferenceSheet({ character, variant = null, style = 'mono' } = {}) {
+export function buildReferenceSheet({ character, variant = null, style = 'mono', customPrompt = '' } = {}) {
   const styleInfo = styleOfReferenceSheet(style);
   const styleValue = styleInfo.value;
   const mono = styleValue === 'mono' || styleValue === 'sketch';
@@ -40,6 +40,24 @@ export function buildReferenceSheet({ character, variant = null, style = 'mono' 
   const bodyPhrase = variant ? '' : 'completely nude';
   const subject = [identity, bodyPhrase].filter(Boolean).join(', ');
 
+  const width = REFERENCE_SHEET.size[0];
+  const height = REFERENCE_SHEET.size[1];
+  const size = { width, height };
+
+  // 自定义参考图提示词：整段覆盖，不拼 look / 不自动追加 completely nude / 不做颜色词替换
+  const custom = String(customPrompt || '').trim();
+  if (custom) {
+    return {
+      json: custom,
+      doc: null,
+      size: [width, height],
+      style: styleValue,
+      identity,
+      subject,
+      custom: true,
+    };
+  }
+
   const styleCaption =
     REFERENCE_SHEET.styleCaptions[styleValue] || REFERENCE_SHEET.styleCaptions.mono;
   const summaryCaption = [
@@ -51,9 +69,6 @@ export function buildReferenceSheet({ character, variant = null, style = 'mono' 
     .filter(Boolean)
     .join(' ');
 
-  const width = REFERENCE_SHEET.size[0];
-  const height = REFERENCE_SHEET.size[1];
-  const size = { width, height };
   const items = REFERENCE_SHEET.views.map((view) => ({
     label: 'object',
     caption: fill(view.caption, { subject }),
@@ -82,6 +97,7 @@ export function buildReferenceSheet({ character, variant = null, style = 'mono' 
     style: styleValue,
     identity,
     subject,
+    custom: false,
   };
 }
 

@@ -28,8 +28,9 @@ import { TYPES, itemType } from '../../config/manga.mjs';
 import { PromptPanel, HistoryPanel } from '../components/workbench.mjs';
 import EditModal from '../components/edit-modal.mjs';
 import { BottomNav, Button, FormField, Icon, IconButton, Modal, PanelHead, Segmented, Select } from '../components/ui.mjs';
-import { exportLongImage, exportPdf, exportZip, pagesInRange } from '../components/export.mjs';
+import { exportLongImage, exportPdf, exportZip, pagesInRange, EXPORT_QUALITY_OPTIONS } from '../components/export.mjs';
 import { compilePage } from '../../core/compile.mjs';
+import { scaleCanvasSize } from '../../core/manga-doc.mjs';
 import { useLivePage } from '../realtime.mjs';
 import { openDock, trackTask, useTaskForPage } from '../tasks.mjs';
 import { createItem } from '../../core/manga-doc.mjs';
@@ -91,6 +92,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
   // 导出形式：长图 PNG / 每页一张 PDF / 每页一张 PNG 的 ZIP；PDF 才有密码，密码只在内存里
   const [exportKind, setExportKind] = useState('pdf');
   const [exportPassword, setExportPassword] = useState('');
+  const [exportQuality, setExportQuality] = useState('0.85');
   // 修图：点按钮开弹窗，弹窗里画框/涂鸦 + 写指令（也可不走模型直接应用涂鸦）
   const [editOpen, setEditOpen] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -101,6 +103,24 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
   const [showAdd, setShowAdd] = useState(false);
   const [multiSelect, setMultiSelect] = useState(false);
   const [panMode, setPanMode] = useState(false);
+  // 「生成」右侧下拉小面板：出图分辨率倍数滑块（0.5–4，默认 1，步进 0.25）；只改 renderScale，不改画布与排版框
+  const [resMenuOpen, setResMenuOpen] = useState(false);
+  const resMenuRef = useRef(null);
+  useEffect(() => {
+    if (!resMenuOpen) return;
+    const onDown = (e) => {
+      if (resMenuRef.current && !resMenuRef.current.contains(e.target)) setResMenuOpen(false);
+    };
+    const onKey = (e) => {
+      if (e.key === 'Escape') setResMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [resMenuOpen]);
   const zoomAnchorRef = useRef(null);
 
   const uploadInputRef = useRef(null);
@@ -396,7 +416,7 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
   }
 
   function reloadPage(id) {
-    api(`/api/projects/${projectId}/pages/${id}`)
+    return api(`/api/projects/${projectId}/pages/${id}`)
       .then((data) => {
         setPage(data.page);
         pageRef.current = data.page;
@@ -517,6 +537,10 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
       // 保存期间攒下的外部更新，现在可以取了
       flushLive();
     }
+  }
+
+  function toggleResMenu() {
+    setResMenuOpen((open) => !open);
   }
 
   const compiled = useMemo(() => {
@@ -756,9 +780,9 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
     setExporting(true);
     try {
       const items = await collectExportItems(from, to);
-      if (exportKind === 'long') await exportLongImage(items, exportName(from, to));
-      else if (exportKind === 'zip') await exportZip(items, exportName(from, to));
-      else await exportPdf(items, exportName(from, to), { password: exportPassword });
+      if (exportKind === 'long') await exportLongImage(items, exportName(from, to), { quality: exportQuality });
+      else if (exportKind === 'zip') await exportZip(items, exportName(from, to), { quality: exportQuality });
+      else await exportPdf(items, exportName(from, to), { password: exportPassword, quality: exportQuality });
       setShowExport(false);
     } catch (err) {
       toast(err.message, 'bad');
@@ -996,14 +1020,59 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
           >
             ${editing ? '修图中…' : '修图'}
           </${Button}>
-          <${Button}
-            variant="primary"
-            icon="sparkles"
-            disabled=${errors.length > 0 || generating}
-            onClick=${generate}
-          >
-            ${generating && !editing ? (queuedHere ? '排队中' : '生成中…') : '生成'}
-          </${Button}>
+          <div class="gen-split" ref=${resMenuRef}>
+            <${Button}
+              variant="primary"
+              class="gen-main"
+              icon="sparkles"
+              disabled=${errors.length > 0 || generating}
+              onClick=${generate}
+            >
+              ${generating && !editing ? (queuedHere ? '排队中' : '生成中…') : '生成'}
+            </${Button}>
+            <${Button}
+              variant="primary"
+              class=${cls('gen-caret', resMenuOpen && 'open')}
+              title="调整本页分辨率（等比缩放画布和所有框）"
+              aria-label="调整本页分辨率"
+              onClick=${toggleResMenu}
+            >
+              <${Icon} name="chevron-down" size=${14} />
+            </${Button}>
+            ${resMenuOpen
+              ? html`<div class="head-pop res-pop" onClick=${(e) => e.stopPropagation()}>
+                  <div class="res-pop-head">
+                    <span>出图分辨率倍率</span>
+                    <b>${Number((Number(page.renderScale) || 1).toFixed(2))}×</b>
+                  </div>
+                  <input
+                    type="range"
+                    min="0.5"
+                    max="4"
+                    step="0.25"
+                    value=${Number(page.renderScale) || 1}
+                    disabled=${generating}
+                    onInput=${(e) => mutate({ renderScale: Number(e.currentTarget.value) })}
+                    onChange=${() => saveNow()}
+                  />
+                  <div class="res-pop-scale"><span>0.5×</span><span>1×</span><span>4×</span></div>
+                  <div class="res-pop-tip">
+                    ${(() => {
+                      const factor = Number(page.renderScale) || 1;
+                      let target = page.size;
+                      try {
+                        target = scaleCanvasSize(page.size, factor);
+                      } catch {
+                        target = page.size;
+                      }
+                      return factor === 1
+                        ? `出图 ${target[0]}×${target[1]}（原尺寸）`
+                        : `出图 ${target[0]}×${target[1]} · 画布不变`;
+                    })()}
+                  </div>
+                </div>`
+              : null}
+          </div>
         </div>
       </div>
 
@@ -1270,10 +1339,19 @@ export default function EditorPage({ projectId, pageId, config, onOpenSettings }
           value=${exportKind}
           options=${[
             { value: 'pdf', label: 'PDF 每页一张' },
-            { value: 'long', label: '单张长图 PNG' },
+            { value: 'long', label: '单张长图' },
             { value: 'zip', label: 'ZIP 图片包' },
           ]}
           onChange=${setExportKind}
+        />
+      </div>
+
+      <div class="field">
+        <label>压缩画质</label>
+        <${Select}
+          value=${exportQuality}
+          options=${EXPORT_QUALITY_OPTIONS}
+          onChange=${setExportQuality}
         />
       </div>
 

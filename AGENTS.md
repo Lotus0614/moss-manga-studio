@@ -158,11 +158,14 @@ node manga.mjs render --page 1          # 多项目时加 --project <slug>
 
 ```bash
 node manga.mjs edit --page 1 --prompt "把左上角气泡的尾巴删掉"
+node manga.mjs edit --page 1 --box bb_01:red --rect 120,300,260,460:blue --prompt "把红色方框里的气泡删掉，蓝色方框里补一扇窗"
+node manga.mjs page boxes --page 1          # 或对 render 加 --box-preview：生成「页面图 + 所有 item 框和 id」对照图供 Read 核对
 ```
 
 - `edit` 只做不改大布局的小修（气泡尾巴、多手指、糊台词、删小物体等）；改机位、换人、改分镜一律重新 `render`。
-- 完整判断表、从渲染版改、多处合并一句的规则见 `TECHNIQUES.md`「修图还是重画」。
-- `doctor` 显示修图未配置时，直接说明当前不能 `edit`。
+- 想精准指位置时用 `--box <itemId>[:颜色]` / `--rect x1,y1,x2,y2[:颜色]`（可重复传，颜色可省略自动分配）画空心透明框，`--prompt` 里用输出提示的颜色词指代对应框。框位是否贴合实际生成画面，先用 `page boxes`（或 `render --box-preview`）的对照图核对。
+- 完整判断表、画框与颜色写法、从渲染版改的规则见 `TECHNIQUES.md`「修图还是重画」与 `CLI.md` §6。
+- `doctor` 显示修图未配置时，直接说明当前不能 `edit`（但 `page boxes` 对照图仍可生成）。
 
 ## 6. 常用命令
 
@@ -179,8 +182,9 @@ node manga.mjs page show --page 1                    # 紧凑文本大纲（不�
 node manga.mjs page set --page 1 --file patch.json   # 局部补丁；整页重排加 --replace
 node manga.mjs character list
 node manga.mjs character ref list
-node manga.mjs render --page 1 [--seed 42] [--no-ref]
-node manga.mjs edit --page 1 --prompt "…"
+node manga.mjs render --page 1 [--seed 42] [--no-ref] [--box-preview]
+node manga.mjs page boxes --page 1                  # 生成「当前页图 + item 框和 id」对照图，路径直接输出
+node manga.mjs edit --page 1 --prompt "…" [--box id:颜色] [--rect x1,y1,x2,y2:颜色]
 node manga.mjs version list --page 1
 node manga.mjs version apply --id v001 --page 1
 node manga.mjs serve --port 5123
